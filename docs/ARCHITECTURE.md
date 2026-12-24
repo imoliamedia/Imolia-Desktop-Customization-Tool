@@ -56,7 +56,7 @@ Every widget is a `DraggableWidget` (a frameless `QWidget` with a translucent ba
 
 `WidgetSettingsDialog` is the standard settings dialog (Save/Cancel and an update-interval spinner) in the style of the program; widgets add their own fields through `form_section()`, `add_custom_section()` and `get_config()`.
 
-The **shared look** of the bundled widgets lives in the same file. `PanelWidget` draws the dark rounded panel (`draw_panel()`) and applies `panel_stylesheet()` to the buttons, fields and lists on it; `PanelSettingsDialog` adds the *Appearance* section. The two settings are `panel_text_color` and `bg_opacity`. The Gmail and System overview widgets paint everything themselves and only use `draw_panel()`; the text color of those two and of the clock is called `color`. Color settings of versions before 2.0 stay in the config files, unused, so going back to an older version works.
+The **shared look** of the bundled widgets lives in the same file. `PanelWidget` draws the dark rounded panel (`draw_panel()`) and applies `panel_stylesheet()` to the buttons, fields and lists on it; `PanelSettingsDialog` adds the *Appearance* section. The two settings are `panel_text_color` and `bg_opacity`. The Gmail and System overview widgets paint everything themselves and only use `draw_panel()`; the clock has no panel at all and is always transparent; the text color of those two and of the clock is called `color`. Color settings of versions before 2.0 stay in the config files, unused, so going back to an older version works.
 
 ## Finding, loading and activating widgets (`widget_loader.py`)
 

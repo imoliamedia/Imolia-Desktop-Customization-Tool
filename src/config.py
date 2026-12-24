@@ -18,7 +18,7 @@ import sys
 
 APP_NAME = "Imolia Desktop Customizer"
 WIDGETS_FOLDER_NAME = f"{APP_NAME} Widgets"
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.0.1"
 PUBLISHER = "Imolia Media"
 WEBSITE_URL = "https://www.imoliamedia.be"
 GITHUB_URL = "https://github.com/imoliamedia/Imolia-Desktop-Customization-Tool"

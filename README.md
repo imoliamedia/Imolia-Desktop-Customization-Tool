@@ -14,7 +14,7 @@ A powerful, open-source desktop customization tool for Windows, developed by Imo
 
 - A transparent overlay across all your monitors that holds your widgets; clicks outside the widgets go straight to your desktop
 - One clear settings window: switch widgets on and off, with a light and a dark look that follows Windows
-- Widgets in one matching style, each with its own text color and background opacity
+- Widgets in one matching style, each with its own text color and background opacity (the clock is always transparent)
 - **English and Dutch**: the program and its widgets follow the language of Windows, or the one you choose
 - Nine widgets included (see below), and an easy way to write your own; widgets written for older versions (PyQt5) keep working
 - System tray icon: left-click shows/hides everything, right-click opens the menu
