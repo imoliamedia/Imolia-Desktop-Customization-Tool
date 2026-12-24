@@ -54,6 +54,39 @@ class TestSetupLogger(unittest.TestCase):
         logger_module.setup_logger()
         self.logger.info("Geïnitialiseerd … en nog meer ✓")  # mag niet crashen op de codepage
 
+    SECRET = 'https://calendar.google.com/calendar/ical/test.persoon%40example.com/private-abc123/basic.ics'
+
+    def _log_text(self, name='app.log'):
+        path = os.path.join(self.appdata.name, 'Imolia Desktop Customizer', 'logs', name)
+        with open(path, encoding='utf-8') as f:
+            return f.read()
+
+    def test_secret_calendar_addresses_never_reach_the_log(self):
+        logger_module.setup_logger()
+        self.logger.info(f"Events ophalen van: {self.SECRET}")
+        try:
+            raise ValueError(self.SECRET)
+        except ValueError:
+            self.logger.exception("mislukt")
+        text = self._log_text()
+        self.assertIn('Events ophalen van', text)
+        self.assertNotIn('private-abc123', text)
+        self.assertNotIn('test.persoon', text)
+
+    def test_addresses_in_logs_of_older_versions_are_removed(self):
+        log_dir = os.path.join(self.appdata.name, 'Imolia Desktop Customizer', 'logs')
+        os.makedirs(log_dir)
+        for name in ('app.log', 'app.log.1'):
+            with open(os.path.join(log_dir, name), 'w', encoding='utf-8') as f:
+                f.write(f"regel één\nURL {self.SECRET} gaf 404\nregel drie\n")
+        logger_module.setup_logger()
+        for name in ('app.log', 'app.log.1'):
+            text = self._log_text(name)
+            self.assertNotIn('private-abc123', text)
+            self.assertIn('regel één', text)
+            self.assertIn(' gaf 404\nregel drie', text)
+        self.assertEqual(sorted(os.listdir(log_dir)), ['app.log', 'app.log.1'])
+
 
 if __name__ == '__main__':
     unittest.main()
