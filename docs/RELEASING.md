@@ -45,14 +45,21 @@ pyinstaller --noconfirm "Imolia Desktop Customizer.spec" --distpath C:\temp\buil
 ## 4. Publish
 
 1. Copy `release/README.md` and `LICENSE` into the folder `dist\Imolia Desktop Customizer\` (as `README.md` and `LICENSE`), then put the **entire folder** - not only the `.exe` - into a `.zip`, for example `Imolia Desktop Customizer 2.0.0.zip`. Optionally note the checksum with `Get-FileHash "Imolia Desktop Customizer 2.0.0.zip"` in the release description.
-2. Tag the commit and push the tag - the changelog's compare links need the tags to exist on GitHub:
+2. Make the installer with [Inno Setup 7](https://jrsoftware.org/isinfo.php) from the same folder:
+
+   ```
+   ISCC.exe /DAppVersion=2.0.0 "installer\Imolia Desktop Customizer.iss"
+   ```
+
+   The result is `dist\Imolia.Desktop.Customizer.Setup.2.0.0.exe`. If you built elsewhere, add `/DBuildDir="C:\temp\build\dist\Imolia Desktop Customizer"`. Never change the `AppId` in the script: Windows uses it to recognize an earlier installation. Test it once: install, install again over it, and uninstall.
+3. Tag the commit and push the tag - the changelog's compare links need the tags to exist on GitHub:
 
    ```
    git tag v2.0.0
    git push origin v2.0.0
    ```
 
-3. On GitHub, create a release from that tag, attach the `.zip`, and paste `docs/releases/v<version>.md` as the description.
+4. On GitHub, create a release from that tag, attach the installer and the `.zip`, and paste `docs/releases/v<version>.md` as the description.
 
 ## 5. After the release
 

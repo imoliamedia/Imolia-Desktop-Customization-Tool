@@ -4,8 +4,9 @@ Small, always-visible widgets on your Windows desktop: a clock, system graphs, y
 
 ## Start
 
-1. Keep **all files and folders** of this download together, in one folder anywhere you like (for example `C:\Imolia Desktop Customizer`). Do not move only the `.exe`.
-2. Double-click **Imolia Desktop Customizer.exe**. Nothing else needs to be installed; no window opens, the program lives in the system tray (the icon may be hidden behind the `^` arrow next to the clock).
+1. **Used the installer?** Start the program from the Start menu.
+   **Used the zip?** Keep all files and folders together, in one folder anywhere you like (for example `C:\Imolia Desktop Customizer`), and double-click **Imolia Desktop Customizer.exe**.
+2. Nothing else needs to be installed. No window opens, the program lives in the system tray (the icon may be hidden behind the `^` arrow next to the clock).
 3. **Right-click** the tray icon, choose **Settings…** and switch on the widgets you want. They appear on your desktop right away.
 
 **Left-click** the tray icon to show or hide all widgets; **Exit** in its right-click menu quits the program.
@@ -15,9 +16,9 @@ Small, always-visible widgets on your Windows desktop: a clock, system graphs, y
 - **Nine widgets are included:** Clock, Calculator, To-do list, Pomodoro timer, Quick notes, System overview, Google Calendar, Gmail inbox and Web dashboard.
 - **English and Dutch.** The program follows the language of Windows; change it under Settings > General.
 - **Your data stays on your PC**, outside this folder: widgets and their settings in `Documents\Imolia Desktop Customizer Widgets`, the log and installed packages in `%APPDATA%\Imolia Desktop Customizer`. The program itself sends nothing anywhere; widgets only contact the services you set up (Gmail, your calendar, devices on your network).
-- **Updating from an older version:** quit the program and replace this folder with the new one. Your settings are kept and the included widgets are updated automatically; only a widget file you edited yourself is left alone. Details: the User Guide, section "Updating".
-- **Uninstalling:** quit the program and delete this folder. To remove your data as well, delete `Documents\Imolia Desktop Customizer Widgets` and `%APPDATA%\Imolia Desktop Customizer`.
-- **Starting with Windows:** press `Win + R`, type `shell:startup`, and put a shortcut to the `.exe` in the folder that opens.
+- **Updating from an older version:** quit the program, then run the new installer or replace this folder with the one from the new zip. Your settings are kept and the included widgets are updated automatically; only a widget file you edited yourself is left alone. Details: the User Guide, section "Updating".
+- **Uninstalling:** quit the program and uninstall it under Windows Settings > Apps, or delete this folder if you used the zip. To remove your data as well, delete `Documents\Imolia Desktop Customizer Widgets` and `%APPDATA%\Imolia Desktop Customizer`.
+- **Starting with Windows:** the installer can do this for you. With the zip: press `Win + R`, type `shell:startup`, and put a shortcut to the `.exe` in the folder that opens.
 
 ## Help
 
