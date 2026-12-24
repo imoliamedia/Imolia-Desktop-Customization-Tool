@@ -15,16 +15,87 @@
 
 import functools
 import logging
+import sys
 
-from PyQt5.QtWidgets import (QApplication, QWidget, QVBoxLayout, QDialog, QLabel, QSpinBox, QColorDialog,
-                             QPushButton, QHBoxLayout, QGroupBox)
-from PyQt5.QtCore import Qt, QPoint, QThread, QTimer
-from PyQt5.QtGui import QColor, QPainter, QBrush
+from PyQt6.QtCore import QPoint, QRectF, Qt, QThread, QTimer
+from PyQt6.QtGui import QColor, QPainter, QPen
+from PyQt6.QtWidgets import (QApplication, QColorDialog, QDialog, QFormLayout, QGroupBox, QHBoxLayout,
+                             QPushButton, QSpinBox, QVBoxLayout, QWidget)
+
+from src.config import resource_path
+from src.gui.theme import ColorButton, px, style_window
+from src.utils.i18n import pick, tr
 
 logger = logging.getLogger('DesktopCustomizer.DraggableWidget')
 
 # Zo lang moet het stil zijn voordat een gewijzigde configuratie echt naar schijf gaat.
 SAVE_DELAY_MS = 400
+
+# Het uiterlijk dat alle meegeleverde widgets delen: een donker paneel met afgeronde hoeken.
+PANEL_COLOR = '#14161c'
+PANEL_RADIUS = 12
+ACCENT_COLOR = '#4aa3ff'
+
+
+def draw_panel(painter, rect, opacity=100):
+    """Teken de achtergrond van een widget; opacity is de dekking in procent."""
+    color = QColor(PANEL_COLOR)
+    color.setAlphaF(max(0, min(100, opacity)) / 100)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(color)
+    painter.drawRoundedRect(QRectF(rect), PANEL_RADIUS, PANEL_RADIUS)
+
+
+def panel_stylesheet(text_color='#ffffff'):
+    """Stijl voor knoppen, velden en lijsten op zo'n paneel."""
+    color = QColor(text_color)
+    text = f'rgb({color.red()}, {color.green()}, {color.blue()})'
+    dim = f'rgba({color.red()}, {color.green()}, {color.blue()}, 150)'
+    images = resource_path('ui').replace('\\', '/')
+    return f"""
+        QLabel, QCheckBox {{ color: {text}; background: transparent; font: 13px 'Segoe UI'; }}
+        QLabel#title {{ font-size: 15px; font-weight: bold; }}
+        QLabel#dim {{ color: {dim}; font-size: 12px; }}
+        QPushButton {{
+            color: {text}; background-color: rgba(255, 255, 255, 25); border: none; border-radius: 6px;
+            padding: 6px 10px; font: 13px 'Segoe UI';
+        }}
+        QPushButton:hover {{ background-color: rgba(255, 255, 255, 45); }}
+        QPushButton:pressed {{ background-color: rgba(255, 255, 255, 65); }}
+        QPushButton:disabled {{ color: rgba(255, 255, 255, 70); background-color: rgba(255, 255, 255, 12); }}
+        QPushButton#accent {{ color: #0b1220; background-color: {ACCENT_COLOR}; font-weight: bold; }}
+        QPushButton#accent:hover {{ background-color: #74b8ff; }}
+        QLineEdit, QTextEdit, QComboBox, QListWidget {{
+            color: {text}; background-color: rgba(255, 255, 255, 16); border: none; border-radius: 8px;
+            selection-color: #0b1220; selection-background-color: {ACCENT_COLOR}; font: 13px 'Segoe UI';
+        }}
+        QLineEdit, QComboBox {{ padding: 6px 8px; }}
+        QComboBox::drop-down {{ border: none; width: 24px; }}
+        QComboBox::down-arrow {{ image: url("{images}/chevron-down.svg"); width: 14px; height: 14px; }}
+        QComboBox QAbstractItemView, QMenu {{
+            color: #ffffff; background-color: #262a33; border: 1px solid #3a3f4b;
+            selection-color: #0b1220; selection-background-color: {ACCENT_COLOR};
+        }}
+        QMenu::item:selected {{ color: #0b1220; background-color: {ACCENT_COLOR}; }}
+        QListWidget {{ padding: 4px; outline: none; }}
+        QListWidget::item {{ padding: 5px; border-radius: 6px; }}
+        QListWidget::item:hover {{ background-color: rgba(255, 255, 255, 12); }}
+        QListWidget::item:selected {{ color: {text}; background-color: rgba(255, 255, 255, 28); }}
+        QListWidget::indicator {{
+            width: 14px; height: 14px; border: 1px solid rgba(255, 255, 255, 110); border-radius: 4px;
+        }}
+        QListWidget::indicator:checked {{
+            background-color: {ACCENT_COLOR}; border-color: {ACCENT_COLOR}; image: url("{images}/check.svg");
+        }}
+        QScrollBar:vertical {{ background: transparent; width: 8px; margin: 0; }}
+        QScrollBar::handle:vertical {{ background: rgba(255, 255, 255, 60); border-radius: 4px; min-height: 24px; }}
+        QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{
+            background: none; height: 0;
+        }}
+        QMessageBox {{ background-color: {PANEL_COLOR}; }}
+        QToolTip {{ color: #ffffff; background-color: #262a33; border: 1px solid #3a3f4b; }}
+    """
 
 
 def _debounced(original):
@@ -53,8 +124,8 @@ class DraggableWidget(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
-        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.dragging = False
         self.resizing = False
         self.offset = QPoint()
@@ -107,18 +178,18 @@ class DraggableWidget(QWidget):
         super().closeEvent(event)
 
     def mousePressEvent(self, event):
-        if event.button() == Qt.LeftButton:
+        if event.button() == Qt.MouseButton.LeftButton:
             if self.isInResizeArea(event.pos()):
                 self.resizing = True
-                self.setCursor(Qt.SizeFDiagCursor)
+                self.setCursor(Qt.CursorShape.SizeFDiagCursor)
             else:
                 self.dragging = True
-                self.setCursor(Qt.ClosedHandCursor)
+                self.setCursor(Qt.CursorShape.ClosedHandCursor)
             self.offset = event.pos()
 
     def mouseMoveEvent(self, event):
         if self.resizing:
-            global_pos = event.globalPos()
+            global_pos = event.globalPosition().toPoint()
             top_left = self.mapToGlobal(QPoint(0, 0))
             new_size = global_pos - top_left
             self.resize(max(new_size.x(), self.minimumWidth()), 
@@ -131,18 +202,18 @@ class DraggableWidget(QWidget):
             self.save_config()
 
     def mouseReleaseEvent(self, event):
-        if event.button() == Qt.LeftButton:
+        if event.button() == Qt.MouseButton.LeftButton:
             self.dragging = False
             self.resizing = False
-            self.setCursor(Qt.ArrowCursor)
+            self.setCursor(Qt.CursorShape.ArrowCursor)
         self.config['size'] = (self.width(), self.height())
         self.save_config()
 
     def enterEvent(self, event):
-        self.setCursor(Qt.OpenHandCursor)
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
 
     def leaveEvent(self, event):
-        self.setCursor(Qt.ArrowCursor)
+        self.setCursor(Qt.CursorShape.ArrowCursor)
 
     def isInResizeArea(self, pos):
         return (self.width() - self.resize_handle_size <= pos.x() <= self.width() and
@@ -151,14 +222,13 @@ class DraggableWidget(QWidget):
     def paintEvent(self, event):
         super().paintEvent(event)
         painter = QPainter(self)
-        
-        # Teken alleen de resize handle
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QBrush(QColor(200, 200, 200, 128)))  # Semi-transparante grijze kleur
-        painter.drawRect(self.width() - self.resize_handle_size, 
-                         self.height() - self.resize_handle_size,
-                         self.resize_handle_size,
-                         self.resize_handle_size)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        right, bottom, size = self.width(), self.height(), self.resize_handle_size
+        # Bijna onzichtbaar vlak: op volledig doorzichtige punten laat Windows klikken door.
+        painter.fillRect(right - size, bottom - size, size, size, QColor(255, 255, 255, 2))
+        painter.setPen(QPen(QColor(200, 200, 200, 150), 1.4))
+        for offset in (4, 8):
+            painter.drawLine(right - 3 - offset, bottom - 3, right - 3, bottom - 3 - offset)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -172,55 +242,96 @@ class DraggableWidget(QWidget):
             self.update()
 
     def openSettings(self):
-        dialog = WidgetSettingsDialog(self)
-        if dialog.exec_():
-            self.updateConfig(dialog.get_config())
+        WidgetSettingsDialog(self).exec()
+
+
+class PanelWidget(DraggableWidget):
+    """Widget in de gedeelde stijl, met een instelbare tekstkleur en dekking van de achtergrond."""
+
+    def text_color(self):
+        return self.config.get('panel_text_color', '#ffffff')
+
+    def updateStyle(self):
+        self.setStyleSheet(panel_stylesheet(self.text_color()))
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        draw_panel(painter, self.rect(), self.config.get('bg_opacity', 100))
+        painter.end()
+        super().paintEvent(event)
+
+    def updateConfig(self, new_config):
+        self.config.update(new_config)
+        self.updateStyle()
+        self.save_config()
+
+
+def display_name(widget):
+    """Naam van een widget in de gekozen taal: zijn WIDGET_NAME, anders de naam van de klasse."""
+    module = sys.modules.get(type(widget).__module__)
+    return pick(getattr(module, 'WIDGET_NAME', None), type(widget).__name__)
+
 
 class WidgetSettingsDialog(QDialog):
+    """Basis voor het instellingenvenster van een widget.
+
+    Vul add_custom_section() in met eigen velden (form_section() maakt een net blok) en
+    get_config() met de waarden. Opslaan geeft die door aan updateConfig() van de widget.
+    """
+
     def __init__(self, widget, parent=None):
         super().__init__(parent)
         self.widget = widget
-        self.setWindowTitle(f"{self.widget.__class__.__name__} Settings")
+        self.setWindowTitle(tr('{name} settings', name=display_name(widget)))
+        style_window(self)
         self.initUI()
 
     def initUI(self):
         layout = QVBoxLayout()
-        
+
         self.add_behavior_section(layout)
         self.add_custom_section(layout)
-        
+        layout.addStretch()
+
         button_layout = QHBoxLayout()
-        save_button = QPushButton("Save")
-        save_button.clicked.connect(self.save_settings)
-        cancel_button = QPushButton("Cancel")
+        button_layout.addStretch()
+        cancel_button = QPushButton(tr('Cancel'))
+        cancel_button.setAutoDefault(False)
         cancel_button.clicked.connect(self.reject)
-        button_layout.addWidget(save_button)
         button_layout.addWidget(cancel_button)
-        
+        save_button = QPushButton(tr('Save'))
+        save_button.setObjectName('primary')
+        save_button.setDefault(True)
+        save_button.clicked.connect(self.save_settings)
+        button_layout.addWidget(save_button)
+
         layout.addLayout(button_layout)
         self.setLayout(layout)
+        self.setMinimumWidth(px(420))
+
+    def form_section(self, layout, title):
+        """Voeg een blok met titel toe en geef het formulier erin terug (gebruik addRow)."""
+        group = QGroupBox(title)
+        form = QFormLayout(group)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint)
+        layout.addWidget(group)
+        return form
 
     def add_behavior_section(self, layout):
-        behavior_group = QGroupBox("Behavior")
-        behavior_layout = QVBoxLayout()
-        
-        update_layout = QHBoxLayout()
-        update_layout.addWidget(QLabel("Update interval (seconds):"))
+        form = self.form_section(layout, tr('Behavior'))
         self.update_interval = QSpinBox()
         self.update_interval.setRange(1, 3600)
-        self.update_interval.setValue(self.widget.config.get('update_interval', 60))
-        update_layout.addWidget(self.update_interval)
-        behavior_layout.addLayout(update_layout)
-        
-        behavior_group.setLayout(behavior_layout)
-        layout.addWidget(behavior_group)
+        self.update_interval.setSuffix(' s')
+        self.update_interval.setValue(int(self.widget.config.get('update_interval', 60)))
+        form.addRow(tr('Update interval:'), self.update_interval)
 
     def add_custom_section(self, layout):
         # Deze methode kan door specifieke widgets worden overschreven
         pass
 
     def choose_color(self):
-        color = QColorDialog.getColor()
+        color = QColorDialog.getColor(parent=self)
         if color.isValid():
             self.color_button.setStyleSheet(f"background-color: {color.name()};")
 
@@ -230,7 +341,36 @@ class WidgetSettingsDialog(QDialog):
         self.accept()
 
     def get_config(self):
-        return {
-            'color': self.color_button.palette().button().color().name(),
-            'update_interval': self.update_interval.value()
-        }
+        config = {}
+        button = getattr(self, 'color_button', None)
+        if isinstance(button, ColorButton):
+            config['color'] = button.color()
+        elif button is not None:
+            config['color'] = button.palette().button().color().name()
+        if hasattr(self, 'update_interval'):
+            config['update_interval'] = self.update_interval.value()
+        return config
+
+
+class PanelSettingsDialog(WidgetSettingsDialog):
+    """Instellingenvenster voor een PanelWidget, met het blok Uiterlijk al ingevuld."""
+
+    def add_behavior_section(self, layout):
+        pass
+
+    def add_custom_section(self, layout):
+        self.add_appearance_section(layout)
+
+    def add_appearance_section(self, layout):
+        form = self.form_section(layout, tr('Appearance'))
+        self.text_color_button = ColorButton(self.widget.text_color())
+        form.addRow(tr('Text color:'), self.text_color_button)
+        self.bg_opacity = QSpinBox()
+        self.bg_opacity.setRange(10, 100)
+        self.bg_opacity.setSuffix(' %')
+        self.bg_opacity.setValue(int(self.widget.config.get('bg_opacity', 100)))
+        form.addRow(tr('Background opacity:'), self.bg_opacity)
+        return form
+
+    def get_config(self):
+        return {'panel_text_color': self.text_color_button.color(), 'bg_opacity': self.bg_opacity.value()}

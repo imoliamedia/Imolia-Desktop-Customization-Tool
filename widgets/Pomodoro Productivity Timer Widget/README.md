@@ -8,27 +8,23 @@ The Pomodoro Timer Widget is a productivity tool for the Imolia Desktop Customiz
 
 ## Features
 
-- Customizable work and break durations
-- A large `MM:SS` countdown with a status line (*Ready to start*, *Work phase*, *Break phase*, *Timer stopped*)
-- Automatic switching between work and break phases, over and over until you stop it
-- Customizable color
-
-The widget does **not** play a sound or show a notification when a phase ends; look at the status line.
+- Adjustable length of a work block (25 minutes), a short break (5) and a long break (15, after every 4 blocks)
+- Work and breaks follow each other automatically until you stop
+- **Pause** and **Resume** at any moment
+- Counts the blocks you finished today
+- A sound when a block or break ends (you can switch it off)
+- The time is red while you work, green during a break and blue during a long break
+- Adjustable text color and background opacity
 
 ## Usage
 
-1. Right-click the tray icon of the Imolia Desktop Customizer, choose **Settings**, tick **Pomodoro Productivity Timer** and click **Opslaan**.
-2. Click **Start** to begin a work phase.
-3. The timer counts down and switches between work and break phases by itself.
-4. Click **Stop** to stop the timer. **Stop does not pause:** the next **Start** begins a new work phase with the full time again.
+1. Right-click the tray icon of the Imolia Desktop Customizer, choose **Settings…** and switch the widget on.
+2. Click **Start** to begin a work block.
+3. **Pause** stops the clock for a moment, **Stop** ends the block; the next **Start** begins a new one.
 
 ## Configuration
 
-1. Open **Settings** again and click the settings button on the widget's row.
-2. In the dialog you can change:
-   - **Work duration (minutes)** - 1 to 60, default 25
-   - **Break duration (minutes)** - 1 to 30, default 5
-   - **Color**
+Click the gear button of the widget in the settings window to change the durations, the sound, the text color and the background opacity.
 
 The settings are stored in `pomodoro_timer_config.json` next to the widget file in your widgets folder (`Documents\Imolia Desktop Customizer Widgets`). Delete that file to reset the widget.
 
@@ -36,7 +32,7 @@ The settings are stored in `pomodoro_timer_config.json` next to the widget file 
 
 If the widget does not appear or does not work correctly:
 
-1. Check that the widget is ticked and saved in the Settings window.
+1. Check that the widget is switched on in the settings window.
 2. Left-click the tray icon: it shows/hides the whole overlay.
 3. Restart the Imolia Desktop Customizer.
 4. Look for error messages in `%APPDATA%\Imolia Desktop Customizer\logs\app.log`.

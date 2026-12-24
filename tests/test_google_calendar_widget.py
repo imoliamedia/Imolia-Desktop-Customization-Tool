@@ -2,12 +2,14 @@ import importlib.util
 import os
 import time
 import unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from unittest import mock
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from PyQt5.QtWidgets import QApplication
+from PyQt6.QtWidgets import QApplication
+
+from src.utils import i18n
 
 _app = QApplication.instance() or QApplication([])
 
@@ -17,6 +19,14 @@ _WIDGET_FILE = os.path.join(
 _spec = importlib.util.spec_from_file_location('google_calendar_widget_under_test', _WIDGET_FILE)
 calendar_module = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(calendar_module)
+
+
+def setUpModule():
+    i18n.set_language('nl')
+
+
+def tearDownModule():
+    i18n.set_language('en')
 
 URL = 'http://example.invalid/test.ics'
 
@@ -35,9 +45,6 @@ def _response(text, status=200):
 def _config():
     return {
         'ical_urls': [URL], 'colors': {}, 'update_interval': 3600000, 'num_events': 5,
-        'widget_bg_color': '#FFFFFF', 'widget_text_color': '#000000', 'calendar_bg_color': '#F0F0F0',
-        'calendar_text_color': '#000000', 'selected_date_color': '#3498DB',
-        'event_list_bg_color': '#FFFFFF', 'event_list_text_color': '#000000',
         'date_format': 'dd/mm/yyyy', 'size': (400, 600), 'position': (100, 100),
     }
 
@@ -111,7 +118,7 @@ class TestCalendarFetchesInTheBackground(unittest.TestCase):
             self.assertTrue(_wait_until(lambda: not self.widget._fetching))
         self.assertIsNone(self.widget._events)
         self.assertFalse(self.widget.events_loaded)
-        self.assertIn('Fout bij laden', self.widget.eventList.item(0).text())
+        self.assertIn('Kon de agenda niet laden', self.widget.eventList.item(0).text())
 
     def test_errors_are_shown_when_the_user_asked_for_a_refresh(self):
         error = calendar_module.requests.exceptions.ConnectionError('geen internet')
@@ -131,7 +138,7 @@ class TestCalendarFetchesInTheBackground(unittest.TestCase):
     def test_lists_say_loading_until_the_first_download_is_done(self):
         self.widget._events = None
         self.widget.showUpcomingEvents()
-        self.assertEqual(self.widget.eventList.item(0).text(), 'Agenda gebeurtenissen laden...')
+        self.assertEqual(self.widget.eventList.item(0).text(), 'Afspraken laden…')
 
     def test_a_change_made_during_a_download_is_fetched_afterwards(self):
         calls = []
@@ -146,6 +153,79 @@ class TestCalendarFetchesInTheBackground(unittest.TestCase):
             self.widget.updateCalendar()  # tweede verzoek terwijl de eerste download nog loopt
             self.assertTrue(_wait_until(lambda: len(calls) == 2 and not self.widget._fetching))
         self.assertEqual(len(calls), 2)
+
+    def _events(self, *bodies):
+        text = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//test//EN\r\n' + ''.join(
+            f'BEGIN:VEVENT\r\nUID:{i}\r\nDTSTAMP:20260101T000000Z\r\n{body}\r\nEND:VEVENT\r\n'
+            for i, body in enumerate(bodies)) + 'END:VCALENDAR\r\n'
+        events = list(calendar_module.icalendar.Calendar.from_ical(text).walk('VEVENT'))
+        for event in events:
+            event['CALENDAR_URL'] = URL
+        self.widget._events = events
+        self.widget.events_loaded = True
+
+    def _rows(self):
+        return [self.widget.eventList.item(i).text() for i in range(self.widget.eventList.count())]
+
+    def _select(self, day):
+        self.widget.calendar.setSelectedDate(calendar_module.QDate(day.year, day.month, day.day))
+        self.widget.updateEventList()
+
+    def test_utc_times_are_shown_in_local_time(self):
+        day = date.today() + timedelta(days=2)
+        moment = datetime(day.year, day.month, day.day, 11, 0, tzinfo=timezone.utc)
+        self._events(f'DTSTART:{moment:%Y%m%dT%H%M%SZ}\r\nSUMMARY:Overleg')
+        self._select(moment.astimezone().date())
+        self.assertEqual(self._rows(), [f'{moment.astimezone():%H:%M} - Overleg'])
+
+    def test_an_all_day_and_a_timed_event_on_the_same_day(self):
+        day = date.today() + timedelta(days=2)
+        self._events(f'DTSTART:{day:%Y%m%d}T100000\r\nSUMMARY:Tandarts',
+                     f'DTSTART;VALUE=DATE:{day:%Y%m%d}\r\nSUMMARY:Verjaardag')
+        self._select(day)
+        rows = self._rows()
+        self.assertEqual(len(rows), 2)
+        self.assertIn('Verjaardag', rows[0])
+        self.assertIn('10:00 - Tandarts', rows[1])
+
+    def test_an_all_day_event_of_today_is_still_upcoming(self):
+        today = date.today()
+        self._events(f'DTSTART;VALUE=DATE:{today:%Y%m%d}\r\nSUMMARY:Vandaag',
+                     f'DTSTART;VALUE=DATE:{today - timedelta(days=1):%Y%m%d}\r\nSUMMARY:Gisteren')
+        self.widget.showUpcomingEvents()
+        rows = self._rows()
+        self.assertEqual(len(rows), 1)
+        self.assertIn('Vandaag', rows[0])
+
+    def test_a_multi_day_event_shows_on_each_day_but_not_on_the_end_day(self):
+        first = date.today() + timedelta(days=3)
+        end = first + timedelta(days=3)
+        self._events(f'DTSTART;VALUE=DATE:{first:%Y%m%d}\r\nDTEND;VALUE=DATE:{end:%Y%m%d}\r\nSUMMARY:Reis')
+        shown = []
+        for offset in range(-1, 5):
+            self._select(first + timedelta(days=offset))
+            shown.append(any('Reis' in row for row in self._rows()))
+        self.assertEqual(shown, [False, True, True, True, False, False])
+
+    def test_error_messages_do_not_contain_the_secret_address(self):
+        secret = 'https://calendar.google.com/calendar/ical/test.persoon%40example.com/private-abc123/basic.ics'
+        error = calendar_module.requests.exceptions.ConnectionError(
+            "Max retries exceeded with url: /calendar/ical/test.persoon%40example.com/private-abc123/basic.ics")
+        for result in ({'side_effect': error}, {'return_value': _response('', 404)}, {'return_value': _response('x')}):
+            with mock.patch.object(calendar_module.requests, 'get', **result), \
+                    self.assertLogs(calendar_module.logger, 'DEBUG') as logs:
+                _, messages = self.widget._download_events([secret])
+            for text in messages + logs.output:
+                self.assertNotIn('private-abc123', text)
+                self.assertNotIn('test.persoon', text)
+
+    def test_the_selection_moves_along_at_midnight(self):
+        yesterday = date.today() - timedelta(days=1)
+        self.widget._today = yesterday
+        self.widget.calendar.setSelectedDate(
+            calendar_module.QDate(yesterday.year, yesterday.month, yesterday.day))
+        self.widget._check_new_day()
+        self.assertEqual(self.widget.calendar.selectedDate().toPyDate(), date.today())
 
     def test_no_urls_means_nothing_to_do(self):
         self.widget.config['ical_urls'] = []

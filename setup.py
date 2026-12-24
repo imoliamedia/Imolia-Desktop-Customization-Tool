@@ -20,7 +20,7 @@ with open("README.md", "r", encoding="utf-8") as fh:
 
 setup(
     name="desktop-customization-tool",
-    version="1.2.0",
+    version="2.0.0",
     author="Imolia Media",
     author_email="info@imoliamedia.be",
     description="A customizable desktop overlay tool",
@@ -35,19 +35,18 @@ setup(
     py_modules=["main"],
     license="GNU General Public License v3.0",
     classifiers=[
-        "Development Status :: 3 - Alpha",
+        "Development Status :: 5 - Production/Stable",
         "Intended Audience :: End Users/Desktop",
         "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
         "Operating System :: Microsoft :: Windows",
         "Programming Language :: Python :: 3",
-        "Programming Language :: Python :: 3.9",
         "Programming Language :: Python :: 3.10",
         "Programming Language :: Python :: 3.11",
         "Programming Language :: Python :: 3.12",
     ],
-    python_requires=">=3.9",
+    python_requires=">=3.10",
     install_requires=[
-        "PyQt5>=5.15.0",
+        "PyQt6>=6.5",
     ],
     entry_points={
         "console_scripts": [

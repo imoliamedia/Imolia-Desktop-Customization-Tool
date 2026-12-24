@@ -1,36 +1,35 @@
-# Modern To-Do Widget
+# To-Do List Widget
 
-The Modern To-Do Widget is a sleek, user-friendly task list for your desktop.
+The to-do list widget is a sleek, user-friendly task list for your desktop.
 
-![Modern To-Do Widget Screenshot](./screenshots/modern_todo_widget_screenshot.png)
+![To-Do List Widget Screenshot](./screenshots/modern_todo_widget_screenshot.png)
 
 ## Features
 
 - Add, edit and remove tasks
-- Mark tasks as complete (they get a ✓ and are shown in the button color)
+- Tick finished tasks
+- Drag tasks to change their order
 - Your tasks are saved between sessions
-- Customizable color scheme
+- Shows how many tasks are still open
+- Adjustable text color and background opacity
 - Resizable widget
 
 ## Usage Tips
 
 - Type a task in the input field and click **Add**
-- Double-click a task to edit its text
-- Select a task and click **Complete** to mark it as done
-- Select a task and click **Remove** to delete it
-- Drag the widget to move it around your desktop
-- Drag the small grey square in its bottom-right corner to resize it
+- Tick the box of a task when it is done
+- Double-click a task to change its text
+- Select a task and click **Remove** to delete it, or click **Remove finished** to delete everything that is ticked
+- Drag the widget by its title or an edge to move it around your desktop
+- Drag the two small diagonal lines in the bottom-right corner to resize it
 
 ## Configuration
 
-1. Right-click the tray icon of the Imolia Desktop Customizer and choose **Settings**.
-2. Tick **Modern Todo Widget** and click **Opslaan**.
-3. Open **Settings** again and click the settings button on its row. You can change:
-   - Background color
+1. Right-click the tray icon of the Imolia Desktop Customizer and choose **Settings…**.
+2. Switch the widget on.
+3. Click its gear button. You can change:
    - Text color
-   - Button color
-   - Item background color
-   - Item text color
+   - Background opacity
 
 ## Where your data is stored
 
@@ -45,7 +44,7 @@ Delete `modern_todo_widget_tasks.json` to empty the list.
 
 If the widget is not displaying correctly:
 
-1. Check that the widget is ticked and saved in the Settings window.
+1. Check that the widget is switched on in the settings window.
 2. Left-click the tray icon: it shows/hides the whole overlay.
 3. Restart the application.
 4. Look for error messages in `%APPDATA%\Imolia Desktop Customizer\logs\app.log`.

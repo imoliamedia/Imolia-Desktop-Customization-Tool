@@ -17,180 +17,161 @@
 Modern Todo Widget for Imolia Desktop Customizer
 
 Dependencies:
-PyQt5==5.15.6
+PyQt6>=6.5
 
 """
 
 import json
+import logging
 import os
-from PyQt5.QtWidgets import (QVBoxLayout, QLabel, QSizeGrip, QLineEdit, 
-                             QPushButton, QListWidget, QHBoxLayout, QWidget,
-                             QListWidgetItem, QColorDialog)
-from PyQt5.QtCore import Qt, pyqtSlot
-from PyQt5.QtGui import QFont, QColor
-from src.utils.draggable_widget import DraggableWidget, WidgetSettingsDialog
 
-class ModernToDoWidget(DraggableWidget):
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+                             QPushButton, QVBoxLayout)
+
+from src.utils.draggable_widget import PanelSettingsDialog, PanelWidget
+from src.utils.i18n import translator
+
+WIDGET_NAME = {'en': 'To-do list', 'nl': 'Takenlijst'}
+WIDGET_DESCRIPTION = {'en': 'Keep track of what you still have to do.',
+                      'nl': 'Houd bij wat je nog moet doen.'}
+WIDGET_ICON = '✅'
+
+t = translator(nl={
+    'To do': 'Te doen',
+    'Enter a new task…': 'Nieuwe taak…',
+    'Add': 'Toevoegen',
+    'Remove': 'Verwijderen',
+    'Remove finished': 'Afgewerkte wissen',
+    'Double-click a task to change it': 'Dubbelklik op een taak om ze te wijzigen',
+    '{count} open': '{count} open',
+})
+
+logger = logging.getLogger('DesktopCustomizer.ModernTodoWidget')
+
+DEFAULT_CONFIG = {
+    'panel_text_color': '#ffffff',
+    'bg_opacity': 100,
+    'size': (300, 400),
+    'position': (100, 100),
+}
+
+
+def _path(filename):
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), filename)
+
+
+class ModernToDoWidget(PanelWidget):
     def __init__(self):
         super().__init__()
-        self.config = self.load_config()
         self.tasks = self.load_tasks()
         self.initUI()
 
     def load_config(self):
-        config_path = os.path.join(os.path.dirname(__file__), 'modern_todo_widget_config.json')
-        if os.path.exists(config_path):
-            with open(config_path, 'r') as f:
-                return json.load(f)
-        return {
-            'bg_color': '#2C3E50',
-            'text_color': '#ECF0F1',
-            'button_color': '#3498DB',
-            'item_bg_color': '#34495E',
-            'item_text_color': '#ECF0F1',
-            'size': (300, 450),
-            'position': (100, 100)
-        }
+        config = dict(DEFAULT_CONFIG)
+        try:
+            with open(_path('modern_todo_widget_config.json'), encoding='utf-8') as f:
+                config.update(json.load(f))
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError) as e:
+            logger.error(f"Kon de instellingen niet lezen: {e}")
+        return config
 
     def save_config(self):
-        config_path = os.path.join(os.path.dirname(__file__), 'modern_todo_widget_config.json')
-        with open(config_path, 'w') as f:
-            json.dump(self.config, f)
+        try:
+            with open(_path('modern_todo_widget_config.json'), 'w', encoding='utf-8') as f:
+                json.dump(self.config, f)
+        except OSError as e:
+            logger.error(f"Kon de instellingen niet opslaan: {e}")
 
     def load_tasks(self):
-        tasks_path = os.path.join(os.path.dirname(__file__), 'modern_todo_widget_tasks.json')
-        if os.path.exists(tasks_path):
-            with open(tasks_path, 'r') as f:
+        try:
+            with open(_path('modern_todo_widget_tasks.json'), encoding='utf-8') as f:
                 return json.load(f)
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError) as e:
+            logger.error(f"Kon de taken niet lezen: {e}")
         return []
 
     def save_tasks(self):
-        tasks_path = os.path.join(os.path.dirname(__file__), 'modern_todo_widget_tasks.json')
-        with open(tasks_path, 'w') as f:
-            json.dump(self.tasks, f)
+        """Bewaar de lijst zoals ze nu op het scherm staat."""
+        self._show_count()
+        self.tasks = []
+        for row in range(self.task_list.count()):
+            item = self.task_list.item(row)
+            self.tasks.append({'text': item.text(), 'completed': item.checkState() == Qt.CheckState.Checked})
+        path = _path('modern_todo_widget_tasks.json')
+        try:
+            # Eerst naast het bestand schrijven: zo raakt de lijst nooit half opgeslagen.
+            with open(path + '.new', 'w', encoding='utf-8') as f:
+                json.dump(self.tasks, f)
+            os.replace(path + '.new', path)
+        except OSError as e:
+            logger.error(f"Kon de taken niet opslaan: {e}")
 
     def initUI(self):
-        layout = QVBoxLayout()
-        layout.setSpacing(10)
-        layout.setContentsMargins(15, 15, 15, 15)
+        layout = QVBoxLayout(self)
+        layout.setSpacing(8)
+        layout.setContentsMargins(12, 10, 12, 14)
 
-        # Title
-        self.title = QLabel("To Do List")
-        self.title.setAlignment(Qt.AlignCenter)
-        layout.addWidget(self.title)
+        header = QHBoxLayout()
+        self.title = QLabel(t('To do'))
+        self.title.setObjectName('title')
+        header.addWidget(self.title)
+        header.addStretch()
+        self.count_label = QLabel()
+        self.count_label.setObjectName('dim')
+        header.addWidget(self.count_label)
+        layout.addLayout(header)
 
-        # Input field and Add button
         input_layout = QHBoxLayout()
         self.input_field = QLineEdit()
-        self.input_field.setPlaceholderText("Enter a new task...")
+        self.input_field.setPlaceholderText(t('Enter a new task…'))
         self.input_field.returnPressed.connect(self.add_task)
-        self.add_button = QPushButton("Add")
-        self.add_button.clicked.connect(self.add_task)
         input_layout.addWidget(self.input_field)
+        self.add_button = QPushButton(t('Add'))
+        self.add_button.setObjectName('accent')
+        self.add_button.clicked.connect(self.add_task)
         input_layout.addWidget(self.add_button)
         layout.addLayout(input_layout)
 
-        # Task list
         self.task_list = QListWidget()
         self.task_list.setSpacing(2)
-        self.task_list.itemDoubleClicked.connect(self.edit_task)
+        self.task_list.setWordWrap(True)
+        self.task_list.setToolTip(t('Double-click a task to change it'))
+        self.task_list.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         layout.addWidget(self.task_list)
 
-        # Complete and Remove buttons
         button_layout = QHBoxLayout()
-        self.complete_button = QPushButton("Complete")
-        self.complete_button.clicked.connect(self.complete_task)
-        self.remove_button = QPushButton("Remove")
+        self.remove_button = QPushButton(t('Remove'))
         self.remove_button.clicked.connect(self.remove_task)
-        button_layout.addWidget(self.complete_button)
         button_layout.addWidget(self.remove_button)
+        self.clear_button = QPushButton(t('Remove finished'))
+        self.clear_button.clicked.connect(self.remove_finished)
+        button_layout.addWidget(self.clear_button)
         layout.addLayout(button_layout)
 
-        # Add size grip for resizing
-        size_grip = QSizeGrip(self)
-        layout.addWidget(size_grip, 0, Qt.AlignBottom | Qt.AlignRight)
-
-        self.setLayout(layout)
-        
-        # Set minimum size and default size
-        self.setMinimumSize(250, 350)
-        size = self.config.get('size', (300, 450))
-        self.resize(*size)
-
-        # Set position
-        position = self.config.get('position', (100, 100))
-        self.move(*position)
+        self.setMinimumSize(230, 250)
+        self.resize(*self.config['size'])
+        self.move(*self.config['position'])
 
         self.updateStyle()
-        self.load_saved_tasks()
+        for task in self.tasks:
+            self._add_item(task['text'], task.get('completed', False))
+        self._show_count()
+        # Afvinken, hernoemen en verslepen worden allemaal meteen bewaard.
+        self.task_list.itemChanged.connect(self._on_item_changed)
+        self.task_list.model().rowsMoved.connect(lambda *_: self.save_tasks())
 
-    def updateStyle(self):
-        bg_color = self.config.get('bg_color', '#2C3E50')
-        text_color = self.config.get('text_color', '#ECF0F1')
-        button_color = self.config.get('button_color', '#3498DB')
-        item_bg_color = self.config.get('item_bg_color', '#34495E')
-        item_text_color = self.config.get('item_text_color', '#ECF0F1')
-
-        self.setStyleSheet(f"""
-            QWidget {{
-                background-color: {bg_color};
-                color: {text_color};
-                border-radius: 10px;
-            }}
-            QLabel {{
-                font-weight: bold;
-            }}
-            QLineEdit {{
-                background-color: {item_bg_color};
-                color: {item_text_color};
-                border: none;
-                padding: 5px;
-                border-radius: 5px;
-            }}
-            QPushButton {{
-                background-color: {button_color};
-                color: {text_color};
-                border: none;
-                padding: 5px 10px;
-                border-radius: 5px;
-            }}
-            QPushButton:hover {{
-                background-color: {self.lighten_color(button_color)};
-            }}
-            QListWidget {{
-                background-color: {item_bg_color};
-                border: none;
-                border-radius: 5px;
-            }}
-            QListWidget::item {{
-                background-color: {item_bg_color};
-                color: {item_text_color};
-                border: none;
-                padding: 5px;
-                border-radius: 3px;
-            }}
-            QListWidget::item:selected {{
-                background-color: {self.lighten_color(item_bg_color)};
-            }}
-        """)
-        self.adjustFontSize()
-
-    def lighten_color(self, color, factor=1.3):
-        color = QColor(color)
-        hsl_hue = color.hslHue()
-        hsl_saturation = color.hslSaturation()
-        hsl_lightness = min(round(color.lightness() * factor), 255)
-        return QColor.fromHsl(hsl_hue, hsl_saturation, hsl_lightness).name()
-
-    def adjustFontSize(self):
-        font = QFont()
-        font.setPixelSize(int(self.height() * 0.05))  # 5% of height
-        font.setBold(True)
-        self.title.setFont(font)
+    def _show_count(self):
+        count = sum(self.task_list.item(row).checkState() != Qt.CheckState.Checked
+                    for row in range(self.task_list.count()))
+        self.count_label.setText(t('{count} open', count=count))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self.adjustFontSize()
         self.config['size'] = (self.width(), self.height())
         self.save_config()
 
@@ -199,105 +180,53 @@ class ModernToDoWidget(DraggableWidget):
         self.config['position'] = (self.x(), self.y())
         self.save_config()
 
-    def load_saved_tasks(self):
-        for task in self.tasks:
-            item = QListWidgetItem(task['text'])
-            item.setFlags(item.flags() | Qt.ItemIsEditable)
-            if task['completed']:
-                item.setText(f"✓ {task['text']}")
-                item.setForeground(QColor(self.config.get('button_color', '#3498DB')))
-            self.task_list.addItem(item)
+    def _add_item(self, text, completed=False):
+        item = QListWidgetItem(text)
+        item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable | Qt.ItemFlag.ItemIsUserCheckable)
+        item.setCheckState(Qt.CheckState.Checked if completed else Qt.CheckState.Unchecked)
+        self._show_completed(item)
+        self.task_list.addItem(item)
 
-    @pyqtSlot()
-    def add_task(self):
-        task = self.input_field.text()
-        if task:
-            item = QListWidgetItem(task)
-            item.setFlags(item.flags() | Qt.ItemIsEditable)
-            self.task_list.addItem(item)
-            self.input_field.clear()
-            self.tasks.append({'text': task, 'completed': False})
-            self.save_tasks()
+    @staticmethod
+    def _show_completed(item):
+        font = item.font()
+        font.setStrikeOut(item.checkState() == Qt.CheckState.Checked)
+        item.setFont(font)
 
-    @pyqtSlot(QListWidgetItem)
-    def edit_task(self, item):
-        self.task_list.editItem(item)
-        index = self.task_list.row(item)
-        self.tasks[index]['text'] = item.text().lstrip("✓ ")
+    def _on_item_changed(self, item):
+        self.task_list.blockSignals(True)  # het lettertype aanpassen telt ook als wijziging
+        self._show_completed(item)
+        self.task_list.blockSignals(False)
+        if not item.text().strip():  # leeggemaakt: dan mag de taak weg
+            self.task_list.takeItem(self.task_list.row(item))
         self.save_tasks()
 
-    @pyqtSlot()
-    def complete_task(self):
-        current_item = self.task_list.currentItem()
-        if current_item:
-            current_text = current_item.text()
-            index = self.task_list.row(current_item)
-            if not current_text.startswith("✓ "):
-                current_item.setText(f"✓ {current_text}")
-                current_item.setForeground(QColor(self.config.get('button_color', '#3498DB')))
-                self.tasks[index]['completed'] = True
-            else:
-                current_item.setText(current_text[2:])
-                current_item.setForeground(QColor(self.config.get('item_text_color', '#ECF0F1')))
-                self.tasks[index]['completed'] = False
+    def add_task(self):
+        text = self.input_field.text().strip()
+        if text:
+            self._add_item(text)
+            self.input_field.clear()
             self.save_tasks()
 
-    @pyqtSlot()
     def remove_task(self):
-        current_row = self.task_list.currentRow()
-        if current_row >= 0:
-            self.task_list.takeItem(current_row)
-            del self.tasks[current_row]
+        row = self.task_list.currentRow()
+        if row >= 0:
+            self.task_list.takeItem(row)
             self.save_tasks()
 
-    def updateConfig(self, new_config):
-        self.config.update(new_config)
-        self.updateStyle()
-        self.save_config()
+    def remove_finished(self):
+        for row in reversed(range(self.task_list.count())):
+            if self.task_list.item(row).checkState() == Qt.CheckState.Checked:
+                self.task_list.takeItem(row)
+        self.save_tasks()
 
     def openSettings(self):
-        dialog = ModernToDoWidgetSettingsDialog(self)
-        if dialog.exec_():
-            new_config = dialog.get_config()
-            self.updateConfig(new_config)
+        ModernToDoSettingsDialog(self).exec()
 
-class ModernToDoWidgetSettingsDialog(WidgetSettingsDialog):
-    def __init__(self, widget, parent=None):
-        super().__init__(widget, parent)
-        self.widget = widget
-        self.init_color_buttons()
 
-    def init_color_buttons(self):
-        layout = self.layout()
-        self.color_buttons = {}
-        for color_name in ['bg_color', 'text_color', 'button_color', 'item_bg_color', 'item_text_color']:
-            button = QPushButton(f"Choose {color_name.replace('_', ' ').title()}")
-            button.clicked.connect(lambda _, cn=color_name: self.choose_color(cn))
-            layout.addWidget(button)
-            self.color_buttons[color_name] = button
+class ModernToDoSettingsDialog(PanelSettingsDialog):
+    pass
 
-    def choose_color(self, color_name):
-        color = QColorDialog.getColor(QColor(self.widget.config.get(color_name)))
-        if color.isValid():
-            self.color_buttons[color_name].setStyleSheet(f"background-color: {color.name()};")
-            # setStyleSheet() past de QPalette van de knop niet aan, dus
-            # de gekozen kleur moet apart worden bewaard - anders leest
-            # get_config() hieronder altijd de standaard knopkleur terug.
-            self.widget.config[color_name] = color.name()
-
-    def get_config(self):
-        return {
-            color_name: self.widget.config.get(color_name)
-            for color_name in self.color_buttons
-        }
 
 # Important: The class must be named 'Widget' for the loader to recognize it
 Widget = ModernToDoWidget
-
-if __name__ == "__main__":
-    import sys
-    from PyQt5.QtWidgets import QApplication
-    app = QApplication(sys.argv)
-    widget = Widget()
-    widget.show()
-    sys.exit(app.exec_())

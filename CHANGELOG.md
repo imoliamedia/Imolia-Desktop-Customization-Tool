@@ -6,6 +6,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-24
+### Added
+- **English and Dutch.** The program and all bundled widgets follow the language
+  of Windows, or the language you choose under Settings > General.
+- **A new settings window**: every widget with an icon and a description, a
+  switch that works at once, and pages for general settings and information
+  (including who makes the program, with a link to the website). It follows the light
+  or dark mode of Windows.
+- Pomodoro timer: pause and resume, a long break, a sound at the end of a block,
+  and a count of the blocks you finished today.
+- To-do list: real tick boxes, dragging tasks into another order, and removing
+  all finished tasks at once.
+- Bundled widgets are updated automatically when a new version of the program
+  starts. Files you edited yourself are never overwritten.
+- **Restore** in the settings window brings back bundled widgets you deleted.
+- Screenshots of every widget in the documentation.
+
+### Changed
+- **The program now uses Qt 6** (PyQt6) instead of Qt 5, which no longer gets
+  updates. Widgets written for PyQt5 keep working.
+- Running from source needs Python 3.10 or newer.
+- Updated the calendar libraries, PyInstaller and the bundled Python (3.13.17).
+- **All widgets share one look**: a dark panel with rounded corners. Each has a text
+  color and a background opacity to choose; the separate colors for buttons, lists
+  and borders are gone. The clock can still be shown without a background.
+- Google Calendar shows the color of a calendar as a line in front of an event, and
+  the to-do list shows how many tasks are open.
+- The calculator moves by its display; the separate handle is gone.
+- All settings dialogs have the same look, and **Cancel** really cancels.
+- Updated `requests`, `urllib3` and `certifi`; the old versions had known
+  vulnerabilities. A widget that asks for an exact version also accepts a newer
+  one with the same major number.
+- The program can only run once at a time.
+- Routine messages no longer fill the log.
+
+### Removed
+- The widgets **System Monitor** (System overview shows more) and **LLM Chat**
+  (it used an outdated interface of OpenAI). If you have them, their files stay
+  in your widgets folder.
+
+### Fixed
+- To-do list: changing the text of a task was not saved.
+- Google Calendar: the refresh interval you set was limited to 5 minutes.
+- Web dashboard: saving the settings switched back to the first device.
+- Memory use grew by about 400 MB per hour while the Web dashboard widget
+  was active, because every repaint of the overlay went through the video driver.
+- Google Calendar: events are shown in local time instead of UTC, today's
+  all-day events are listed, a day with both all-day and timed events no longer
+  gives an error, events of several days are shown on each day, and the
+  selected day moves along at midnight.
+- A bundled widget you deleted no longer comes back at every start.
+- A widget you switch off really stops; its timers kept running.
+- Installing extra packages in the packaged program: packages are fetched for the
+  right Python version and are recognised once installed.
+
+### Security
+- The calculator no longer runs its input as program code.
+- The secret iCal address of a calendar is no longer written to the log, and is
+  removed from existing log files at the first start.
+
 ## [1.2.0] - 2026-11-21
 ### Added
 - New **Gmail Inbox** widget: the unread mail of several Gmail accounts at
@@ -140,7 +200,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - System tray icon integration
 - Basic settings and configuration options
 
-[Unreleased]: https://github.com/imoliamedia/Imolia-Desktop-Customization-Tool/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/imoliamedia/Imolia-Desktop-Customization-Tool/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/imoliamedia/Imolia-Desktop-Customization-Tool/compare/v1.2.0...v2.0.0
 [1.2.0]: https://github.com/imoliamedia/Imolia-Desktop-Customization-Tool/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/imoliamedia/Imolia-Desktop-Customization-Tool/compare/Beta...v1.1.0
 [1.0.0]: https://github.com/imoliamedia/Imolia-Desktop-Customization-Tool/releases/tag/Beta

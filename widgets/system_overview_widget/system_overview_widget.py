@@ -20,8 +20,8 @@ Toont CPU, geheugen, GPU, GPU-geheugen, netwerk en schijf tegelijk, elk met
 een live grafiek - zoals Windows Taakbeheer, maar alles in één overzicht.
 
 Dependencies:
-PyQt5==5.15.6
-psutil==7.2.2
+PyQt6>=6.5
+psutil>=5.9
 
 """
 
@@ -38,12 +38,43 @@ import time
 from collections import deque
 
 import psutil
-from PyQt5.QtCore import Qt, QObject, QPointF, QRectF, pyqtSignal
-from PyQt5.QtGui import (QBrush, QColor, QFont, QFontMetrics, QLinearGradient,
+from PyQt6.QtCore import Qt, QObject, QPointF, QRectF, pyqtSignal
+from PyQt6.QtGui import (QBrush, QColor, QFont, QFontMetrics, QLinearGradient,
                          QPainter, QPainterPath, QPen)
-from PyQt5.QtWidgets import (QCheckBox, QColorDialog, QDoubleSpinBox, QGroupBox,
-                             QHBoxLayout, QLabel, QPushButton, QSpinBox, QVBoxLayout)
-from src.utils.draggable_widget import DraggableWidget, WidgetSettingsDialog
+from PyQt6.QtWidgets import QCheckBox, QDoubleSpinBox, QSpinBox
+from src.utils.draggable_widget import ColorButton, DraggableWidget, WidgetSettingsDialog, draw_panel
+from src.utils.i18n import translator
+
+WIDGET_NAME = {'en': 'System overview', 'nl': 'Systeemoverzicht'}
+WIDGET_DESCRIPTION = {'en': 'Processor, memory, graphics card, network and disk with live graphs.',
+                      'nl': 'Processor, geheugen, videokaart, netwerk en schijf met live grafieken.'}
+WIDGET_ICON = '📊'
+
+t = translator(nl={
+    'CPU': 'CPU',
+    'Memory': 'Geheugen',
+    'GPU': 'GPU',
+    'GPU memory': 'GPU-geheugen',
+    'Network': 'Netwerk',
+    'Disk': 'Schijf',
+    'No connection': 'Geen verbinding',
+    '{cores} cores · {threads} threads': '{cores} kernen · {threads} threads',
+    'Page file {percent:.0f}%': 'Wisselbestand {percent:.0f}%',
+    'n/a': 'n.v.t.',
+    'No NVIDIA GPU found': 'Geen NVIDIA-GPU gevonden',
+    'Link {speed:.0f} Mbps': 'Verbinding {speed:.0f} Mbps',
+    '↓ read {speed}': '↓ lezen {speed}',
+    '↑ write {speed}': '↑ schrijven {speed}',
+    '{drive} {percent:.0f}% full': '{drive} {percent:.0f}% vol',
+    'Measuring': 'Meten',
+    'Refresh every:': 'Verversen elke:',
+    'Measurements in the graph:': 'Meetpunten in de grafiek:',
+    'Show': 'Tonen',
+    'Appearance': 'Uiterlijk',
+    'Columns:': 'Kolommen:',
+    'Background opacity:': 'Dekking achtergrond:',
+    'Text color:': 'Tekstkleur:',
+})
 
 logger = logging.getLogger('DesktopCustomizer.SystemOverviewWidget')
 
@@ -59,14 +90,14 @@ VIRTUAL_NIC_RE = re.compile(
     r'loopback|pseudo|vethernet|virtual|vmware|vbox|hyper-v|bluetooth|'
     r'tailscale|zerotier|wsl|docker|tap-|\btun\b', re.IGNORECASE)
 
-# (sleutel, titel, accentkleur)
+# (sleutel, titel, accentkleur); de titel gaat bij het tonen door t()
 PANELS = [
     ('cpu', 'CPU', '#4aa3ff'),
-    ('ram', 'Geheugen', '#b36bff'),
+    ('ram', 'Memory', '#b36bff'),
     ('gpu', 'GPU', '#3ddc84'),
-    ('vram', 'GPU-geheugen', '#2ec4b6'),
-    ('net', 'Netwerk', '#ff9f43'),
-    ('disk', 'Schijf', '#ffd84a'),
+    ('vram', 'GPU memory', '#2ec4b6'),
+    ('net', 'Network', '#ff9f43'),
+    ('disk', 'Disk', '#ffd84a'),
 ]
 SECONDARY_COLOR = '#ff6b81'  # tweede lijn in grafieken met twee reeksen (upload / schrijven)
 
@@ -75,7 +106,7 @@ DEFAULT_CONFIG = {
     'update_interval': 1.0,      # seconden
     'history_points': 60,        # aantal meetpunten in de grafieken
     'columns': 3,
-    'bg_opacity': 60,            # procent
+    'bg_opacity': 100,            # procent
     'size': (640, 340),
     'position': (100, 100),
     'show_cpu': True,
@@ -220,7 +251,7 @@ class StatsSampler(threading.Thread):
         names = [n for n, s in stats.items()
                  if s.isup and n in io and not VIRTUAL_NIC_RE.search(n)]
         counters = {n: (io[n].bytes_recv, io[n].bytes_sent) for n in names}
-        label = ' + '.join(names[:2]) if names else 'Geen verbinding'
+        label = ' + '.join(names[:2]) if names else t('No connection')
         speed = max((stats[n].speed for n in names), default=0)
         return counters, label, speed
 
@@ -368,9 +399,7 @@ class SystemOverviewWidget(DraggableWidget):
         self.save_config()
 
     def openSettings(self):
-        dialog = SystemOverviewSettingsDialog(self)
-        if dialog.exec_():
-            self.updateConfig(dialog.get_config())
+        SystemOverviewSettingsDialog(self).exec()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -430,7 +459,7 @@ class SystemOverviewWidget(DraggableWidget):
         s = self.latest
         dim = None  # None = standaard gedempte tekstkleur
         accent = QColor(next(p[2] for p in PANELS if p[0] == key))
-        title = next(p[1] for p in PANELS if p[0] == key)
+        title = t(next(p[1] for p in PANELS if p[0] == key))
         content = {'title': title, 'accent': accent, 'value': '–', 'lines': [], 'series': [], 'vmax': 100.0}
 
         if key == 'cpu':
@@ -439,7 +468,7 @@ class SystemOverviewWidget(DraggableWidget):
                 content['value'] = f"{s['cpu']:.0f}%"
             physical = psutil.cpu_count(logical=False)
             logical = psutil.cpu_count(logical=True)
-            content['lines'].append((f"{physical} kernen · {logical} threads", dim))
+            content['lines'].append((t('{cores} cores · {threads} threads', cores=physical, threads=logical), dim))
             if s.get('cpu_temp') is not None:
                 content['lines'].append((f"{s['cpu_temp']:.0f} °C", self._temp_color(s['cpu_temp'])))
 
@@ -449,7 +478,7 @@ class SystemOverviewWidget(DraggableWidget):
                 content['value'] = f"{s['ram_percent']:.0f}%"
                 gib = 1024 ** 3
                 content['lines'].append((f"{s['ram_used'] / gib:.1f} / {s['ram_total'] / gib:.1f} GB", dim))
-                content['lines'].append((f"Wisselbestand {s['swap_percent']:.0f}%", dim))
+                content['lines'].append((t('Page file {percent:.0f}%', percent=s['swap_percent']), dim))
 
         elif key == 'gpu':
             content['series'] = [(self.history['gpu'], accent)]
@@ -465,8 +494,8 @@ class SystemOverviewWidget(DraggableWidget):
                 if parts:
                     content['lines'].append((' · '.join(parts), self._temp_color(gpu['temp'])))
             elif s:
-                content['value'] = 'n.v.t.'
-                content['lines'].append(('Geen NVIDIA-GPU gevonden', dim))
+                content['value'] = t('n/a')
+                content['lines'].append((t('No NVIDIA GPU found'), dim))
 
         elif key == 'vram':
             content['series'] = [(self.history['vram'], accent)]
@@ -475,7 +504,7 @@ class SystemOverviewWidget(DraggableWidget):
                 content['value'] = f"{gpu['mem_used'] / gpu['mem_total'] * 100:.0f}%"
                 content['lines'].append((f"{gpu['mem_used'] / 1024:.1f} / {gpu['mem_total'] / 1024:.1f} GB", dim))
             elif s:
-                content['value'] = 'n.v.t.'
+                content['value'] = t('n/a')
 
         elif key == 'net':
             secondary = QColor(SECONDARY_COLOR)
@@ -488,7 +517,7 @@ class SystemOverviewWidget(DraggableWidget):
                 content['lines'].append((f"↓ {format_bits_per_second(s['net_down'])}", accent))
                 content['lines'].append((f"↑ {format_bits_per_second(s['net_up'])}", secondary))
                 if s['net_speed']:
-                    content['lines'].append((f"Verbinding {s['net_speed']:.0f} Mbps", dim))
+                    content['lines'].append((t('Link {speed:.0f} Mbps', speed=s['net_speed']), dim))
 
         elif key == 'disk':
             secondary = QColor(SECONDARY_COLOR)
@@ -497,11 +526,11 @@ class SystemOverviewWidget(DraggableWidget):
             content['floor'] = 1024 * 1024  # 1 MB/s
             if s:
                 content['value'] = format_bytes_per_second(s['disk_read'] + s['disk_write'])
-                content['lines'].append((f"↓ lezen {format_bytes_per_second(s['disk_read'])}", accent))
-                content['lines'].append((f"↑ schrijven {format_bytes_per_second(s['disk_write'])}", secondary))
+                content['lines'].append((t('↓ read {speed}', speed=format_bytes_per_second(s['disk_read'])), accent))
+                content['lines'].append((t('↑ write {speed}', speed=format_bytes_per_second(s['disk_write'])), secondary))
                 if s['disk_used'] is not None:
                     drive = os.path.splitdrive(SYSTEM_DRIVE_PATH)[0] or SYSTEM_DRIVE_PATH
-                    content['lines'].append((f"{drive} {s['disk_used']:.0f}% vol", dim))
+                    content['lines'].append((t('{drive} {percent:.0f}% full', drive=drive, percent=s['disk_used']), dim))
 
         return content
 
@@ -540,12 +569,9 @@ class SystemOverviewWidget(DraggableWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        alpha = int(max(10, min(100, self.config.get('bg_opacity', 60))) / 100 * 255)
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor(14, 16, 22, alpha))
-        painter.drawRoundedRect(QRectF(self.rect()), 12, 12)
+        draw_panel(painter, self.rect(), self.config.get('bg_opacity', 100))
 
         keys = self._enabled_panels()
         area = QRectF(self.rect()).adjusted(10, 10, -10, -10)
@@ -560,7 +586,7 @@ class SystemOverviewWidget(DraggableWidget):
         dim_color = QColor(text_color)
         dim_color.setAlpha(150)
 
-        painter.setPen(Qt.NoPen)
+        painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(255, 255, 255, 16))
         painter.drawRoundedRect(rect, 8, 8)
 
@@ -583,14 +609,14 @@ class SystemOverviewWidget(DraggableWidget):
         painter.setFont(value_font)
         painter.setPen(text_color)
         painter.drawText(QRectF(inner.left(), inner.top(), inner.width(), header_h),
-                         Qt.AlignRight | Qt.AlignVCenter, content['value'])
+                         Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, content['value'])
 
         title_fm = QFontMetrics(title_font)
-        title = title_fm.elidedText(content['title'], Qt.ElideRight, max(10, int(inner.width() - value_w - 8)))
+        title = title_fm.elidedText(content['title'], Qt.TextElideMode.ElideRight, max(10, int(inner.width() - value_w - 8)))
         painter.setFont(title_font)
         painter.setPen(content['accent'])
         painter.drawText(QRectF(inner.left(), inner.top(), inner.width(), header_h),
-                         Qt.AlignLeft | Qt.AlignVCenter, title)
+                         Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, title)
 
         y = inner.top() + header_h + 1
         line_fm = QFontMetrics(line_font)
@@ -600,9 +626,9 @@ class SystemOverviewWidget(DraggableWidget):
             if y + line_fm.height() > inner.bottom() - min_graph_h:
                 break  # past niet meer naast een bruikbare grafiek
             painter.setPen(color or dim_color)
-            elided = line_fm.elidedText(text, Qt.ElideRight, int(inner.width()))
+            elided = line_fm.elidedText(text, Qt.TextElideMode.ElideRight, int(inner.width()))
             painter.drawText(QRectF(inner.left(), y, inner.width(), line_fm.height()),
-                             Qt.AlignLeft | Qt.AlignVCenter, elided)
+                             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, elided)
             y += line_fm.height()
 
         graph = QRectF(inner.left(), y + 3, inner.width(), inner.bottom() - y - 3)
@@ -611,7 +637,7 @@ class SystemOverviewWidget(DraggableWidget):
 
     def _draw_graph(self, painter, rect, content):
         # achtergrond en rasterlijnen
-        painter.setPen(Qt.NoPen)
+        painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(0, 0, 0, 70))
         painter.drawRoundedRect(rect, 4, 4)
         painter.setPen(QPen(QColor(255, 255, 255, 22), 1))
@@ -659,102 +685,63 @@ class SystemOverviewWidget(DraggableWidget):
         painter.fillPath(fill, QBrush(gradient))
 
         painter.setPen(QPen(color, 1.5))
-        painter.setBrush(Qt.NoBrush)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawPath(line)
 
 
 class SystemOverviewSettingsDialog(WidgetSettingsDialog):
-    def __init__(self, widget, parent=None):
-        super().__init__(widget, parent)
-
     def add_behavior_section(self, layout):
         # Eigen versie: de standaard sectie rekent in hele seconden, terwijl
         # een overzicht met grafieken juist baat heeft bij een halve seconde.
-        group = QGroupBox("Gedrag")
-        group_layout = QVBoxLayout()
         config = self.widget.config
+        form = self.form_section(layout, t('Measuring'))
 
-        row = QHBoxLayout()
-        row.addWidget(QLabel("Verversen elke:"))
         self.update_interval = QDoubleSpinBox()
         self.update_interval.setRange(0.5, 10.0)
         self.update_interval.setSingleStep(0.5)
-        self.update_interval.setSuffix(" s")
+        self.update_interval.setSuffix(' s')
         self.update_interval.setValue(float(config.get('update_interval', 1.0)))
-        row.addWidget(self.update_interval)
-        group_layout.addLayout(row)
+        form.addRow(t('Refresh every:'), self.update_interval)
 
-        row = QHBoxLayout()
-        row.addWidget(QLabel("Geschiedenis in grafiek (meetpunten):"))
         self.history_points = QSpinBox()
         self.history_points.setRange(10, 600)
         self.history_points.setSingleStep(10)
         self.history_points.setValue(int(config.get('history_points', 60)))
-        row.addWidget(self.history_points)
-        group_layout.addLayout(row)
-
-        group.setLayout(group_layout)
-        layout.addWidget(group)
+        form.addRow(t('Measurements in the graph:'), self.history_points)
 
     def add_custom_section(self, layout):
         config = self.widget.config
 
-        panels_group = QGroupBox("Getoonde onderdelen")
-        panels_layout = QVBoxLayout()
+        form = self.form_section(layout, t('Show'))
         self.panel_checks = {}
         for key, title, _ in PANELS:
-            check = QCheckBox(title)
+            check = QCheckBox(t(title))
             check.setChecked(bool(config.get(f'show_{key}', True)))
             self.panel_checks[key] = check
-            panels_layout.addWidget(check)
-        panels_group.setLayout(panels_layout)
-        layout.addWidget(panels_group)
+            form.addRow(check)
 
-        look_group = QGroupBox("Uiterlijk")
-        look_layout = QVBoxLayout()
-
-        row = QHBoxLayout()
-        row.addWidget(QLabel("Kolommen:"))
+        form = self.form_section(layout, t('Appearance'))
         self.columns = QSpinBox()
         self.columns.setRange(1, 6)
         self.columns.setValue(int(config.get('columns', 3)))
-        row.addWidget(self.columns)
-        look_layout.addLayout(row)
+        form.addRow(t('Columns:'), self.columns)
 
-        row = QHBoxLayout()
-        row.addWidget(QLabel("Achtergrond dekking (%):"))
         self.bg_opacity = QSpinBox()
         self.bg_opacity.setRange(10, 100)
-        self.bg_opacity.setValue(int(config.get('bg_opacity', 60)))
-        row.addWidget(self.bg_opacity)
-        look_layout.addLayout(row)
+        self.bg_opacity.setSuffix(' %')
+        self.bg_opacity.setValue(int(config.get('bg_opacity', 100)))
+        form.addRow(t('Background opacity:'), self.bg_opacity)
 
-        row = QHBoxLayout()
-        row.addWidget(QLabel("Tekstkleur:"))
-        self.color_button = QPushButton()
-        self.color_button.setStyleSheet(f"background-color: {config.get('color', '#ffffff')};")
-        self.color_button.clicked.connect(self.choose_color)
-        row.addWidget(self.color_button)
-        look_layout.addLayout(row)
-
-        look_group.setLayout(look_layout)
-        layout.addWidget(look_group)
-
-    def choose_color(self):
-        color = QColorDialog.getColor(QColor(self.widget.config.get('color', '#ffffff')))
-        if color.isValid():
-            self.color_button.setStyleSheet(f"background-color: {color.name()};")
-            self.widget.config['color'] = color.name()
+        self.color_button = ColorButton(config.get('color', '#ffffff'))
+        form.addRow(t('Text color:'), self.color_button)
 
     def get_config(self):
-        # Bewust zonder super().get_config(): die leest de kleur uit de
-        # QPalette van de knop, wat na setStyleSheet() de verkeerde waarde geeft.
         config = {
             'update_interval': self.update_interval.value(),
             'history_points': self.history_points.value(),
             'columns': self.columns.value(),
             'bg_opacity': self.bg_opacity.value(),
-            'color': self.widget.config.get('color', '#ffffff'),
+            'color': self.color_button.color(),
         }
         for key, check in self.panel_checks.items():
             config[f'show_{key}'] = check.isChecked()
@@ -763,10 +750,3 @@ class SystemOverviewSettingsDialog(WidgetSettingsDialog):
 
 # Important: The class must be named 'Widget' for the loader to recognize it
 Widget = SystemOverviewWidget
-
-if __name__ == "__main__":
-    from PyQt5.QtWidgets import QApplication
-    app = QApplication(sys.argv)
-    widget = Widget()
-    widget.show()
-    sys.exit(app.exec_())

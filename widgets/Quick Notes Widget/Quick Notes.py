@@ -17,215 +17,137 @@
 Quick Notes Widget for Imolia Desktop Customizer
 
 Dependencies:
-PyQt5==5.15.6
+PyQt6>=6.5
 
 """
 
 import json
-import os
 import logging
-from PyQt5.QtWidgets import QVBoxLayout, QApplication, QTextEdit, QPushButton, QColorDialog, QFontDialog, QFormLayout, QWidget
-from PyQt5.QtCore import Qt, QTimer, QPoint, QSize
-from PyQt5.QtGui import QFont, QPainter, QColor, QPen
-from src.utils.draggable_widget import DraggableWidget, WidgetSettingsDialog
+import os
+
+from PyQt6.QtGui import QFont
+from PyQt6.QtWidgets import QFontComboBox, QLabel, QSpinBox, QTextEdit, QVBoxLayout
+
+from src.utils.draggable_widget import PanelSettingsDialog, PanelWidget
+from src.utils.i18n import translator
+
+WIDGET_NAME = {'en': 'Quick notes', 'nl': 'Notities'}
+WIDGET_DESCRIPTION = {'en': 'Notes on your desktop. Saves by itself.',
+                      'nl': 'Notities op je bureaublad. Bewaart vanzelf.'}
+WIDGET_ICON = '📝'
+
+t = translator(nl={
+    'Type your notes here…': 'Typ hier je notities…',
+    'Text': 'Tekst',
+    'Font:': 'Lettertype:',
+    'Size:': 'Grootte:',
+    'Notes': 'Notities',
+})
 
 logger = logging.getLogger('DesktopCustomizer.QuickNotesWidget')
 
-class QuickNotesWidget(DraggableWidget):
+DEFAULT_CONFIG = {
+    'panel_text_color': '#ffffff',
+    'bg_opacity': 100,
+    'font_family': 'Segoe UI',
+    'font_size': 13,
+    'size': (250, 300),
+    'position': (100, 100),
+    'content': '',
+}
+
+
+def _path(filename):
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), filename)
+
+
+class QuickNotesWidget(PanelWidget):
     def __init__(self):
         super().__init__()
-        self.config = self.load_config()
-        self.drag_position = None
-        self.resizing = False
-        self.resize_handle_size = 10
-        self.initUI()
-        logger.debug("QuickNotesWidget initialized")
-
-    def load_config(self):
-        config_path = os.path.join(os.path.dirname(__file__), 'quick_notes_widget_config.json')
-        default_config = {
-            'color': '#000000',
-            'bg_color': '#FFFFA5',
-            'border_color': '#000000',
-            'font_family': 'Arial',
-            'font_size': 12,
-            'size': (250, 300),
-            'position': (100, 100),
-            'content': ''
-        }
-        if os.path.exists(config_path):
-            try:
-                with open(config_path, 'r') as f:
-                    loaded_config = json.load(f)
-                    default_config.update(loaded_config)
-            except json.JSONDecodeError:
-                logger.error("Error loading config file. Using default config.")
-        return default_config
-
-    def save_config(self):
-        config_path = os.path.join(os.path.dirname(__file__), 'quick_notes_widget_config.json')
-        try:
-            with open(config_path, 'w') as f:
-                json.dump(self.config, f)
-            logger.debug("Config saved successfully")
-        except IOError:
-            logger.error("Error saving config file")
-
-    def initUI(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 10, 10, 10)  # Add margins for the border
+        layout.setContentsMargins(12, 10, 12, 14)
+        layout.setSpacing(8)
 
-        self.notes_edit = QTextEdit(self)
+        title = QLabel(t('Notes'))  # hieraan versleep je de notitie
+        title.setObjectName('title')
+        layout.addWidget(title)
+
+        self.notes_edit = QTextEdit()
+        self.notes_edit.setAcceptRichText(False)
+        self.notes_edit.setPlaceholderText(t('Type your notes here…'))
         self.notes_edit.setPlainText(self.config['content'])
         self.notes_edit.textChanged.connect(self.save_notes)
         layout.addWidget(self.notes_edit)
 
-        self.setMinimumSize(100, 100)
-        size = self.config.get('size', (250, 300))
-        self.resize(*size)
-        position = self.config.get('position', (100, 100))
-        self.move(*position)
-
+        self.setMinimumSize(140, 110)
+        self.resize(*self.config['size'])
+        self.move(*self.config['position'])
         self.updateStyle()
-        
-        self.timer = QTimer(self)
-        self.timer.timeout.connect(self.save_notes)
-        self.timer.start(30000)  # Auto-save every 30 seconds
-        
-        logger.debug("QuickNotesWidget UI initialized")
+
+    def load_config(self):
+        config = dict(DEFAULT_CONFIG)
+        try:
+            with open(_path('quick_notes_widget_config.json'), encoding='utf-8') as f:
+                config.update(json.load(f))
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError) as e:
+            logger.error(f"Kon de instellingen niet lezen: {e}")
+        return config
+
+    def save_config(self):
+        try:
+            # Eerst naast het bestand schrijven: zo gaat een notitie nooit half verloren.
+            path = _path('quick_notes_widget_config.json')
+            with open(path + '.new', 'w', encoding='utf-8') as f:
+                json.dump(self.config, f)
+            os.replace(path + '.new', path)
+        except OSError as e:
+            logger.error(f"Kon de instellingen niet opslaan: {e}")
 
     def updateStyle(self):
-        try:
-            color = self.config.get('color', '#000000')
-            bg_color = self.config.get('bg_color', '#FFFFA5')
-            self.setStyleSheet(f"""
-                QTextEdit {{
-                    color: {color};
-                    background-color: {bg_color};
-                    border: none;
-                }}
-            """)
-            self.adjustFont()
-            logger.debug("Style updated")
-        except Exception as e:
-            logger.error(f"Error updating style: {e}")
-
-    def adjustFont(self):
-        font = QFont(self.config.get('font_family', 'Arial'))
-        font.setPixelSize(int(self.config.get('font_size', 12)))
-        self.notes_edit.setFont(font)
+        super().updateStyle()
+        # Lettertypen kunnen aanhalingstekens in hun naam hebben; die breken de stijlregel.
+        family = self.config['font_family'].replace("'", '').replace('\\', '')
+        size = max(1, int(self.config['font_size']))
+        self.notes_edit.setStyleSheet(f"QTextEdit {{ font: {size}px '{family}'; padding: 4px; }}")
 
     def save_notes(self):
-        try:
-            self.config['content'] = self.notes_edit.toPlainText()
-            self.save_config()
-            logger.debug("Notes saved")
-        except Exception as e:
-            logger.error(f"Error saving notes: {e}")
+        self.config['content'] = self.notes_edit.toPlainText()
+        self.save_config()
 
-    def paintEvent(self, event):
-        super().paintEvent(event)
-        painter = QPainter(self)
-        painter.setPen(QPen(QColor(self.config['border_color']), 1, Qt.SolidLine))
-        painter.drawRect(self.rect().adjusted(0, 0, -1, -1))
+    def openSettings(self):
+        QuickNotesSettingsDialog(self).exec()
 
-        # Draw resize handle
-        painter.setBrush(QColor(200, 200, 200))
-        painter.drawRect(self.width() - self.resize_handle_size, self.height() - self.resize_handle_size,
-                         self.resize_handle_size, self.resize_handle_size)
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.config['size'] = (self.width(), self.height())
+        self.save_config()
 
-    def mousePressEvent(self, event):
-        if event.button() == Qt.LeftButton:
-            if self.isInResizeArea(event.pos()):
-                self.resizing = True
-            else:
-                self.drag_position = event.globalPos() - self.frameGeometry().topLeft()
-            event.accept()
-
-    def mouseMoveEvent(self, event):
-        if event.buttons() == Qt.LeftButton:
-            if self.resizing:
-                new_size = event.pos()
-                self.resize(new_size.x(), new_size.y())
-                self.config['size'] = (self.width(), self.height())
-                self.save_config()
-            elif self.drag_position:
-                self.move(event.globalPos() - self.drag_position)
-            event.accept()
-
-    def mouseReleaseEvent(self, event):
-        self.resizing = False
-        self.drag_position = None
+    def moveEvent(self, event):
+        super().moveEvent(event)
         self.config['position'] = (self.x(), self.y())
         self.save_config()
 
-    def isInResizeArea(self, pos):
-        return (self.width() - self.resize_handle_size <= pos.x() <= self.width() and
-                self.height() - self.resize_handle_size <= pos.y() <= self.height())
 
-    def updateConfig(self, new_config):
-        try:
-            self.config.update(new_config)
-            self.updateStyle()
-            self.save_config()
-            logger.debug("Config updated")
-        except Exception as e:
-            logger.error(f"Error updating config: {e}")
-
-    def openSettings(self):
-        logger.debug("Opening settings dialog")
-        dialog = QuickNotesSettingsDialog(self)
-        if dialog.exec_():
-            new_config = dialog.get_config()
-            self.updateConfig(new_config)
-
-class QuickNotesSettingsDialog(WidgetSettingsDialog):
-    def __init__(self, widget, parent=None):
-        super().__init__(widget, parent)
-
-    def add_custom_section(self, layout):
-        form_layout = QFormLayout()
-        self.add_color_button(form_layout, "Text Color", 'color')
-        self.add_color_button(form_layout, "Background Color", 'bg_color')
-        self.add_color_button(form_layout, "Border Color", 'border_color')
-        self.add_font_button(form_layout)
-        layout.addLayout(form_layout)
-
-    def add_color_button(self, layout, label, config_key):
-        button = QPushButton(f"Choose {label}")
-        button.clicked.connect(lambda: self.choose_color(config_key))
-        layout.addRow(label, button)
-
-    def choose_color(self, config_key):
-        current_color = self.widget.config.get(config_key, '#000000')
-        color = QColorDialog.getColor(QColor(current_color))
-        if color.isValid():
-            self.widget.config[config_key] = color.name()
-        logger.debug(f"Color chosen for {config_key}: {self.widget.config[config_key]}")
-
-    def add_font_button(self, layout):
-        button = QPushButton("Choose Font")
-        button.clicked.connect(self.choose_font)
-        layout.addRow("Font", button)
-
-    def choose_font(self):
-        current_font = QFont(self.widget.config['font_family'], self.widget.config['font_size'])
-        font, ok = QFontDialog.getFont(current_font)
-        if ok:
-            self.widget.config['font_family'] = font.family()
-            self.widget.config['font_size'] = font.pointSize()
-        logger.debug(f"Font chosen: {self.widget.config['font_family']}, {self.widget.config['font_size']}")
+class QuickNotesSettingsDialog(PanelSettingsDialog):
+    def add_behavior_section(self, layout):
+        config = self.widget.config
+        form = self.form_section(layout, t('Text'))
+        self.font_combo = QFontComboBox()
+        self.font_combo.setCurrentFont(QFont(config['font_family']))
+        form.addRow(t('Font:'), self.font_combo)
+        self.size_spin = QSpinBox()
+        self.size_spin.setRange(6, 96)
+        self.size_spin.setSuffix(' px')
+        self.size_spin.setValue(int(config['font_size']))
+        form.addRow(t('Size:'), self.size_spin)
 
     def get_config(self):
-        return self.widget.config
+        config = super().get_config()
+        config.update(font_family=self.font_combo.currentFont().family(), font_size=self.size_spin.value())
+        return config
+
 
 # Important: The class must be named 'Widget' for the loader to recognize it
 Widget = QuickNotesWidget
-
-if __name__ == "__main__":
-    import sys
-    from PyQt5.QtWidgets import QApplication
-    app = QApplication(sys.argv)
-    widget = QuickNotesWidget()
-    widget.show()
-    sys.exit(app.exec_())

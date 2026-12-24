@@ -16,11 +16,11 @@ Almost everything is explained in the log:
 
 1. Is the program running? Look for its icon in the system tray (it may be behind the `^` arrow next to the clock).
 2. **Left-click** the icon: this shows or hides the whole overlay. You may have hidden it.
-3. Right-click the icon, choose **Settings**, make sure your widgets are ticked and click **Opslaan**.
+3. Right-click the icon, choose **Settings**, make sure your widgets are switched on.
 4. A widget may be off-screen (for example after you disconnected a monitor). Positions are pulled back into view when the program starts, so restart it with **Exit** and start again.
 5. Still nothing: check `app.log`.
 
-## "De widget '...' kon niet worden geladen"
+## "The widget '...' could not be loaded"
 
 This message means a widget file failed to load. The log shows why:
 
@@ -31,17 +31,17 @@ This message means a widget file failed to load. The log shows why:
 
 - The file must be **directly** in `Documents\Imolia Desktop Customizer Widgets` - subfolders are not scanned.
 - It must contain the line `Widget = <ClassName>`.
-- Click **Vernieuwen** in the Settings window.
+- Click **Refresh** on the Widgets page of the settings window.
 
-## The checkbox of a widget is greyed out
+## A widget has an Install button instead of a switch
 
-The widget needs packages that are not installed yet. Click **Installeer** next to it (or use **Widgets Beheren**). This needs an internet connection. If installing fails, `app.log` shows the pip error.
+The widget needs packages that are not installed yet. Click **Install**. This needs an internet connection. If installing fails, `app.log` shows the pip error.
 
-In the packaged program only packages without compiled parts can be installed this way; a widget that needs a compiled package must be bundled when the program is built (see the [Widget Development Guide](WIDGET_DEVELOPMENT.md#handling-dependencies)).
+The packaged program can only install packages that offer a ready-made wheel for Windows on PyPI (most do). A widget that needs another package must have it bundled when the program is built (see the [Widget Development Guide](WIDGET_DEVELOPMENT.md#handling-dependencies)).
 
-## The settings button of a widget does nothing
+## A widget I wrote for an older version does not work
 
-It only works for widgets that are active. Tick the widget, click **Opslaan**, open **Settings** again and click the button.
+The program uses PyQt6 since version 2.0. Widgets written for PyQt5 are translated on the fly and normally keep working. If yours does not, look in `app.log` for the name that is missing and change the widget to PyQt6 (see the [Widget Development Guide](WIDGET_DEVELOPMENT.md)).
 
 ## Reset a widget or everything
 
@@ -50,33 +50,30 @@ It only works for widgets that are active. Tick the widget, click **Opslaan**, o
 
 ## The screen turns black or the taskbar disappears
 
-This is a rare Windows desktop-composition problem. It was fixed in version 1.1.0 (the overlay is made 1 pixel smaller than the screen, and the web view of the ESP32 widget uses software rendering). If it still happens, end the program from Task Manager and [report it](https://github.com/imoliamedia/Imolia-Desktop-Customization-Tool/issues) with the end of `app.log`.
+This is a rare Windows desktop-composition problem. It was fixed in version 1.1.0 (the overlay is made 1 pixel smaller than the screen, and the web view of the Web dashboard widget uses software rendering). If it still happens, end the program from Task Manager and [report it](https://github.com/imoliamedia/Imolia-Desktop-Customization-Tool/issues) with the end of `app.log`.
 
 ## The program uses a lot of CPU or memory
 
-Increase the refresh interval in the settings of the widgets that update often (System Monitor, System Overview, Gmail Inbox, Google Calendar), or deactivate widgets you do not need.
+Increase the refresh interval in the settings of the widgets that update often (System overview, Gmail Inbox, Google Calendar), or deactivate widgets you do not need.
 
 ## Widget-specific problems
 
 **Gmail Inbox**
 - A red **!** next to an account: hover it for the reason.
-- *Inloggen mislukt* - the app password is wrong or was revoked. Create a new one at <https://myaccount.google.com/apppasswords> (2-Step Verification must be on; accounts with Advanced Protection cannot create one) and use **Bewerken…** in the widget settings.
-- *Geen verbinding met Gmail* / *time-out* - no internet, or a firewall blocks `imap.gmail.com` on port 993.
-- *Wachtwoord kan niet worden gelezen - voer het opnieuw in* - passwords are encrypted for one Windows user on one PC; if you copied the widget's `_config.json` from elsewhere, enter the app password again.
-- *Deze versie van de app bevat de module imaplib niet* - the program build is too old for this widget, see above.
+- *Signing in failed* - the app password is wrong or was revoked. Create a new one at <https://myaccount.google.com/apppasswords> (2-Step Verification must be on; accounts with Advanced Protection cannot create one) and use **Edit…** in the widget settings.
+- *No connection to Gmail* / *time-out* - no internet, or a firewall blocks `imap.gmail.com` on port 993.
+- *The password cannot be read - enter it again* - passwords are encrypted for one Windows user on one PC; if you copied the widget's `_config.json` from elsewhere, enter the app password again.
+- *This build of the program cannot read mail* - the program build is too old for this widget, see above.
 
 **Google Calendar**
-- *Fout bij laden van agenda*: check the iCal URL (copy it again from Google Calendar; if you reset the "secret address" in Google the old URL stops working) and your internet connection. After a failed refresh the widget keeps showing the events it already had.
+- *Could not load the calendar*: check the iCal URL (copy it again from Google Calendar; if you reset the "secret address" in Google the old URL stops working) and your internet connection. After a failed refresh the widget keeps showing the events it already had.
 
 **System Overview**
-- GPU panels show *n.v.t.*: they need an NVIDIA card; check that running `nvidia-smi` in a terminal works.
+- GPU panels show *n/a*: they need an NVIDIA card; check that running `nvidia-smi` in a terminal works.
 - No CPU temperature: Windows does not provide it to normal programs. Run LibreHardwareMonitor to get it.
 
-**LLM Chat**
-- Errors from OpenAI appear in the chat window as `Error: ...` (wrong key, no access to the chosen model, no credit). Every question is sent on its own; the AI does not remember earlier messages.
-
-**ESP32 Web Dashboard**
-- *QtWebEngine is niet geïnstalleerd*: install `PyQtWebEngine==5.15.6`; the packaged program already contains it.
+**Web dashboard**
+- *The web view is not available*: install `PyQt6-WebEngine`; the packaged program already contains it.
 - A blank page: open the same address in a normal browser to check that the device answers.
 
 ## Reporting a bug

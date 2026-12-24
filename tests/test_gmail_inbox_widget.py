@@ -12,8 +12,10 @@ from unittest import mock
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from PyQt5.QtCore import QUrl
-from PyQt5.QtWidgets import QApplication
+from PyQt6.QtCore import QUrl
+from PyQt6.QtWidgets import QApplication
+
+from src.utils import i18n
 
 _app = QApplication.instance() or QApplication([])
 
@@ -24,6 +26,14 @@ _WIDGET_FILE = os.path.join(
 _spec = importlib.util.spec_from_file_location('gmail_inbox_widget_under_test', _WIDGET_FILE)
 gmail = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gmail)
+
+
+def setUpModule():
+    i18n.set_language('nl')
+
+
+def tearDownModule():
+    i18n.set_language('en')
 
 
 def _header(sender, subject, date='Fri, 20 Nov 2026 14:32:00 +0100'):

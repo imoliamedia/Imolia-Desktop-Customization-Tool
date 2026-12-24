@@ -13,20 +13,22 @@
 10. [Doing Slow Work Without Freezing the Desktop](#doing-slow-work-without-freezing-the-desktop)
 11. [Storing Secrets](#storing-secrets)
 12. [Creating a Widget Settings Dialog](#creating-a-widget-settings-dialog)
-13. [Advanced Widget Features](#advanced-widget-features)
-14. [Best Practices](#best-practices)
-15. [Testing Your Widget](#testing-your-widget)
-16. [Adding Your Widget to the Application](#adding-your-widget-to-the-application)
-17. [Handling Dependencies](#handling-dependencies)
-18. [Error Handling and Logging](#error-handling-and-logging)
-19. [Troubleshooting Common Issues](#troubleshooting-common-issues)
-20. [Example Widgets](#example-widgets)
+13. [Languages](#languages)
+14. [Qt 6](#qt-6)
+15. [Advanced Widget Features](#advanced-widget-features)
+16. [Best Practices](#best-practices)
+17. [Testing Your Widget](#testing-your-widget)
+18. [Adding Your Widget to the Application](#adding-your-widget-to-the-application)
+19. [Handling Dependencies](#handling-dependencies)
+20. [Error Handling and Logging](#error-handling-and-logging)
+21. [Troubleshooting Common Issues](#troubleshooting-common-issues)
+22. [Example Widgets](#example-widgets)
 
 ## Introduction
 This guide provides comprehensive instructions for developing widgets for the Imolia Desktop Customizer. By following this guide, you'll be able to create custom widgets that seamlessly integrate with the application.
 
 ## Setting Up Your Development Environment
-1. Ensure you have Python 3.9 or higher installed.
+1. Ensure you have Python 3.10 or higher installed.
 2. Clone the Imolia Desktop Customizer repository:
    ```
    git clone https://github.com/imoliamedia/Imolia-Desktop-Customization-Tool.git
@@ -50,6 +52,8 @@ All widgets in the Imolia Desktop Customizer should inherit from the `DraggableW
 - Basic configuration management
 - Integration with the main application
 
+Inherit from `PanelWidget` instead to get the look of the bundled widgets as well, see [Styling Your Widget](#styling-your-widget).
+
 Key concepts:
 - Widgets are self-contained modules
 - Each widget manages its own configuration
@@ -58,36 +62,46 @@ Key concepts:
 - Calls to your `save_config()` are bundled, see [Saving Configuration Without Flooding the Disk](#saving-configuration-without-flooding-the-disk)
 
 ## Creating Your First Widget
-Here's a template for creating a basic widget, following the same
-`DraggableWidget` + `WidgetSettingsDialog` pattern used by every bundled
-widget (clock, calculator, system monitor, ...) - not the standalone
-`BaseWidgetSettingsDialog` utility class, which exists in the codebase but
-isn't actually used by any real widget:
+Here's a template for a basic widget, following the same
+`PanelWidget` + `PanelSettingsDialog` pattern as the bundled
+widgets (calculator, to-do list, ...):
 
 ```python
 """
 MyCustomWidget
 
 Dependencies:
-PyQt5==5.15.6
+PyQt6>=6.5
 """
 
 import json
 import os
-from PyQt5.QtWidgets import QVBoxLayout, QLabel
-from PyQt5.QtGui import QFont
-from src.utils.draggable_widget import DraggableWidget, WidgetSettingsDialog
+from PyQt6.QtWidgets import QLabel, QLineEdit, QVBoxLayout
+from src.utils.draggable_widget import PanelSettingsDialog, PanelWidget
+from src.utils.i18n import translator
 
-class MyCustomWidget(DraggableWidget):
+# Shown in the settings window. Read without running your file, so use plain text here.
+WIDGET_NAME = {'en': 'My widget', 'nl': 'Mijn widget'}
+WIDGET_DESCRIPTION = {'en': 'Says hello.', 'nl': 'Zegt hallo.'}
+WIDGET_ICON = '👋'
+
+t = translator(nl={
+    'Hello, {name}!': 'Hallo, {name}!',
+    'Greeting': 'Begroeting',
+    'Name:': 'Naam:',
+})
+
+class MyCustomWidget(PanelWidget):
     def __init__(self):
         super().__init__()
-        self.config = self.load_config()
         self.initUI()
 
     def load_config(self):
         config_path = os.path.join(os.path.dirname(__file__), 'my_custom_widget_config.json')
         default_config = {
-            'color': 'white',
+            'name': 'world',
+            'panel_text_color': '#ffffff',
+            'bg_opacity': 100,
             'size': (200, 100),
             'position': (100, 100),
         }
@@ -103,10 +117,11 @@ class MyCustomWidget(DraggableWidget):
             json.dump(self.config, f)
 
     def initUI(self):
-        layout = QVBoxLayout()
-        self.label = QLabel("Hello, I'm a custom widget!")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 10, 12, 14)
+        self.label = QLabel()
+        self.label.setObjectName('title')  # bold; 'dim' is for less important text
         layout.addWidget(self.label)
-        self.setLayout(layout)
 
         self.setMinimumSize(100, 50)
         size = self.config.get('size', (200, 100))
@@ -116,26 +131,13 @@ class MyCustomWidget(DraggableWidget):
         self.move(*position)
 
         self.updateStyle()
+        self.show_greeting()
 
-    def updateStyle(self):
-        color = self.config.get('color', 'white')
-        self.setStyleSheet(f"""
-            QWidget {{
-                color: {color};
-                background-color: rgba(0, 0, 0, 100);
-                border-radius: 10px;
-            }}
-        """)
-        self.adjustFontSize()
-
-    def adjustFontSize(self):
-        font = QFont()
-        font.setPixelSize(int(self.height() * 0.2))
-        self.label.setFont(font)
+    def show_greeting(self):
+        self.label.setText(t('Hello, {name}!', name=self.config['name']))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self.adjustFontSize()
         self.config['size'] = (self.width(), self.height())
         self.save_config()
 
@@ -145,31 +147,21 @@ class MyCustomWidget(DraggableWidget):
         self.save_config()
 
     def updateConfig(self, new_config):
-        self.config.update(new_config)
-        self.updateStyle()
-        self.save_config()
+        super().updateConfig(new_config)  # stores the values and applies the style
+        self.show_greeting()
 
     def openSettings(self):
-        dialog = MyCustomWidgetSettingsDialog(self)
-        if dialog.exec_():
-            new_config = dialog.get_config()
-            self.updateConfig(new_config)
+        MyCustomWidgetSettingsDialog(self).exec()
 
-class MyCustomWidgetSettingsDialog(WidgetSettingsDialog):
-    def __init__(self, widget, parent=None):
-        super().__init__(widget, parent)
-
+class MyCustomWidgetSettingsDialog(PanelSettingsDialog):
     def add_custom_section(self, layout):
-        # Add your widget-specific settings here. If you want a color
-        # picker, see "Creating a Widget Settings Dialog" below - the
-        # base class's own get_config() expects a self.color_button to
-        # exist, so skipping it will crash the dialog on Save.
-        pass
+        form = self.form_section(layout, t('Greeting'))
+        self.name_input = QLineEdit(self.widget.config['name'])
+        form.addRow(t('Name:'), self.name_input)
+        self.add_appearance_section(layout)  # text color and background opacity
 
     def get_config(self):
-        config = super().get_config()
-        # Add your widget-specific fields to the returned dict here.
-        return config
+        return {**super().get_config(), 'name': self.name_input.text()}
 
 # Important: The class must be named 'Widget' for the loader to recognize it
 Widget = MyCustomWidget
@@ -181,9 +173,15 @@ Widget = MyCustomWidget
 - Use `updateConfig()` for dynamic updates to the widget's appearance and behavior.
 
 ## Styling Your Widget
-- Implement the `updateStyle` method to apply styles based on the configuration.
-- Use Qt stylesheets for complex styling.
-- Consider using transparent backgrounds for better desktop integration.
+Give your widget the look of the bundled ones by inheriting from `PanelWidget`:
+
+- It draws the dark panel with rounded corners and styles the labels, buttons, fields and lists on it. Do not set a background on `QWidget` in a style sheet of your own: that covers the panel.
+- `setObjectName('title')` makes a label a heading, `'dim'` makes it less prominent, and `'accent'` gives a button the blue color. Use `accent` for one button per widget.
+- For something extra, override `updateStyle()`, call `super().updateStyle()`, and add your rules: `self.setStyleSheet(self.styleSheet() + '...')`.
+- `PanelSettingsDialog` lets the user choose the text color (`panel_text_color`) and the background opacity (`bg_opacity`).
+- If you paint everything yourself with `QPainter`, call `draw_panel(painter, self.rect(), opacity)` first and use `ACCENT_COLOR` for highlights.
+
+You are free to choose another look: inherit from `DraggableWidget`, which draws nothing but the resize grip, and use your own style sheet. A widget that should also run on versions before 2.0 needs that too, because `PanelWidget` does not exist there.
 
 ## Making Your Widget Resizable and Draggable
 The `DraggableWidget` base class provides basic functionality for resizing and moving. 
@@ -221,7 +219,7 @@ Qt draws and handles the mouse on one thread. If your widget waits for a network
 
 ```python
 import threading
-from PyQt5.QtCore import pyqtSignal
+from PyQt6.QtCore import pyqtSignal
 
 class MyWidget(DraggableWidget):
     result_ready = pyqtSignal(object)          # emitted from the thread, received on the UI thread
@@ -255,86 +253,61 @@ class MyWidget(DraggableWidget):
 Show the last known data while a refresh runs or fails, instead of a blank widget. Examples in this project: the Gmail Inbox, Google Calendar and System Overview widgets.
 
 ## Storing Secrets
-Never keep passwords or API keys as plain text in your widget's `_config.json`. The Gmail Inbox and LLM Chat widgets encrypt them with **Windows DPAPI** through `ctypes` (`CryptProtectData` / `CryptUnprotectData`), which ties the secret to the current Windows user on this PC. Look at `encrypt_password()` / `encrypt_secret()` in those widgets. Two things to copy exactly:
+Never keep passwords or API keys as plain text in your widget's `_config.json`. The Gmail Inbox widget encrypts them with **Windows DPAPI** through `ctypes` (`CryptProtectData` / `CryptUnprotectData`), which ties the secret to the current Windows user on this PC. Look at `encrypt_password()` in that widget. Two things to copy exactly:
 - Create your own library object, `ctypes.WinDLL('crypt32')`, instead of using the shared `ctypes.windll.crypt32`. Widgets set `argtypes` on the functions, and the shared object makes two widgets overwrite each other's settings, which breaks the encryption of whichever loaded first.
 - Never write a secret, or the content of what the user typed, to the log; log the *type* of an error instead.
 
 Say in your README which data your widget sends where.
 
 ## Creating a Widget Settings Dialog
-Use `WidgetSettingsDialog` (from `src.utils.draggable_widget`) to create a
-consistent settings experience - this is the base class every bundled
-widget's settings dialog actually inherits from. It already builds the
-dialog's "Save"/"Cancel" buttons and a "Behavior" section with an
-update-interval spinner; you only need to override `add_custom_section()`
-(to add your own fields to the UI) and `get_config()` (to include their
-values in the dict that gets saved):
+Use `WidgetSettingsDialog` (from `src.utils.draggable_widget`). It gives your dialog the look of the program (light and dark), the **Save** and **Cancel** buttons, and a section with the update interval. You override:
+
+| Method | For |
+|---|---|
+| `add_behavior_section(layout)` | The section with the update interval (`update_interval` in your config, in seconds). Override it with `pass` if an interval means nothing for your widget. |
+| `add_custom_section(layout)` | Your own fields. |
+| `get_config()` | Returns a dict with the new values. Call `super().get_config()` first if you kept the interval. |
+
+`self.form_section(layout, title)` adds a framed section and returns a `QFormLayout`:
 
 ```python
-from PyQt5.QtWidgets import QLineEdit, QLabel, QHBoxLayout
-from src.utils.draggable_widget import WidgetSettingsDialog
-
 class MyWidgetSettingsDialog(WidgetSettingsDialog):
-    def __init__(self, widget, parent=None):
-        super().__init__(widget, parent)
-
     def add_custom_section(self, layout):
-        setting_layout = QHBoxLayout()
-        setting_layout.addWidget(QLabel("My Setting:"))
-        self.my_setting_input = QLineEdit(self.widget.config.get('my_setting', ''))
-        setting_layout.addWidget(self.my_setting_input)
-        layout.addLayout(setting_layout)
+        form = self.form_section(layout, t('Appearance'))
+        self.name_input = QLineEdit(self.widget.config.get('name', ''))
+        form.addRow(t('Name:'), self.name_input)
+        self.color_button = ColorButton(self.widget.config['color'])
+        form.addRow(t('Text color:'), self.color_button)
 
     def get_config(self):
         config = super().get_config()
-        config.update({
-            'my_setting': self.my_setting_input.text(),
-        })
+        config.update(name=self.name_input.text(), color=self.color_button.color())
         return config
 ```
 
-Saving is already wired up for you: the dialog's "Save" button calls
-`get_config()` and passes the result to `widget.updateConfig()`, which
-merges it into `widget.config` and calls `save_config()`. You don't need
-to (and shouldn't) write your own save button or call `save_config()`
-directly from the dialog.
+**Save** passes the result of `get_config()` to `widget.updateConfig()`, which merges it into `widget.config` and calls `save_config()`. Never change `widget.config` in the dialog itself: then **Cancel** would not cancel anything. `ColorButton` keeps the chosen color for you (`color()`, `set_color()`).
 
-**A gotcha worth knowing:** `WidgetSettingsDialog`'s own `get_config()`
-tries to read a color from `self.color_button` (via its Qt palette). If
-your `add_custom_section()` doesn't create a `self.color_button`, calling
-`super().get_config()` will raise an `AttributeError` the moment the user
-clicks "Save" - a real bug that shipped in the System Monitor widget for a
-while. If you want a color picker, follow `clock_widget.py`'s pattern:
+## Languages
+The program is available in English and Dutch, and so are the bundled widgets. For your own widget this is optional.
 
-```python
-from PyQt5.QtWidgets import QPushButton, QColorDialog
-from PyQt5.QtGui import QColor
+- Write your texts in English and wrap them in `t(...)`. `translator(nl={...})` holds the Dutch texts. Without a translation the English text is shown.
+- Values go in by name: `t('{count} unread', count=5)`. Do not use an f-string inside `t()`: the key would be different every time.
+- Do not translate texts you store in the config file.
+- When the user changes the language, all widgets are created again. Translate when you build the interface, not at the top of your file.
+- `native_locale()` (from `src.utils.i18n`) returns a `QLocale` for the names of days and months.
 
-def add_custom_section(self, layout):
-    self.color_button = QPushButton()
-    self.color_button.setStyleSheet(f"background-color: {self.widget.config.get('color', 'white')};")
-    self.color_button.clicked.connect(self.choose_color)
-    layout.addWidget(self.color_button)
+## Qt 6
+The program uses PyQt6. Coming from PyQt5, these are the changes you meet most:
 
-def choose_color(self):
-    # Override this too: setStyleSheet() doesn't update the button's
-    # QPalette, so the base class's palette-based color read would
-    # otherwise always return the wrong (default) color.
-    color = QColorDialog.getColor(QColor(self.widget.config.get('color', 'white')))
-    if color.isValid():
-        self.color_button.setStyleSheet(f"background-color: {color.name()};")
-        self.widget.config['color'] = color.name()
+| PyQt5 | PyQt6 |
+|---|---|
+| `Qt.AlignCenter`, `QFont.Bold` | `Qt.AlignmentFlag.AlignCenter`, `QFont.Weight.Bold` |
+| `dialog.exec_()` | `dialog.exec()` |
+| `event.globalPos()` | `event.globalPosition().toPoint()` |
+| `QAction` in `QtWidgets` | `QAction` in `QtGui` |
+| `QDesktopWidget` | `QGuiApplication.screens()` |
 
-def get_config(self):
-    config = super().get_config()
-    config['color'] = self.widget.config.get('color', 'white')
-    return config
-```
-
-If you don't need a color picker at all, just don't call
-`super().get_config()` - build and return your own dict from
-`get_config()` instead (see the ESP32 Web Dashboard widget for an example
-of a settings dialog with no color/behavior section at all).
+Existing widgets that import `PyQt5` keep working: the program gives them PyQt6 with the old names added (see [ARCHITECTURE.md](ARCHITECTURE.md#widgets-for-pyqt5-pyqt5_compatpy)). Do not mix `PyQt5` and `PyQt6` imports in one widget.
 
 ## Advanced Widget Features
 - Implement custom context menus for additional functionality.
@@ -350,7 +323,7 @@ of a settings dialog with no color/behavior section at all).
 
 ## Testing Your Widget
 Put tests in `tests/test_<your_widget>.py`; [tests/README.md](../tests/README.md) explains how the test suite works and has more detail. In short:
-- A widget is a plain `.py` file, so load it with `importlib.util.spec_from_file_location(...)`. A widget saves its config next to its own file; to keep the repository clean, copy the file to a temporary folder first (the `test_llm_chat_widget.py` tests do this).
+- A widget is a plain `.py` file, so load it with `importlib.util.spec_from_file_location(...)`. A widget saves its config next to its own file; to keep the repository clean, copy the file to a temporary folder first (`WidgetCase` in `test_small_widgets.py` does this).
 - Set `os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')` **before** creating a `QApplication`, so the tests run without a screen (also in CI).
 - Create as few Qt widgets as you can - one per test class, in `setUpClass` - and reset their state in `setUp`.
 - **Never use the real network.** Patch the function that connects (see how the Gmail tests replace `imaplib.IMAP4_SSL`), and use clearly fake addresses such as `test.persoon@example.com`.
@@ -363,18 +336,18 @@ There are two situations.
 **For your own use:**
 1. Implement your widget as described in this guide, in a single `.py` file.
 2. Ensure the main widget class is aliased as `Widget` (`Widget = MyCustomWidget`). The program recognises a widget by this line.
-3. Copy the file **directly** into your widgets folder, `Documents\Imolia Desktop Customizer Widgets` (open it with **Open Widgets Map** in the Settings window). Subfolders are not scanned.
-4. Click **Vernieuwen** in the Settings window, or restart the program. Tick your widget and click **Opslaan**.
+3. Copy the file **directly** into your widgets folder, `Documents\Imolia Desktop Customizer Widgets` (open it with **Open folder** in the settings window). Subfolders are not scanned.
+4. Click **Refresh** in the settings window and switch your widget on. After changing the file of a widget that already ran, restart the program.
 
 **To contribute it to the project:** add a folder `widgets/<widget_name>/` containing the widget file, a `README.md` and a `screenshots/` folder, and follow the checklist in [widgets/README.md](../widgets/README.md#contributing-widgets-to-the-project) - including the GPL license header that the other files start with, and an entry in the [CHANGELOG](../CHANGELOG.md).
 
-The program copies the `.py` files of the bundled widgets into the user's widgets folder at start, but only when no file with that name exists yet.
+The program copies the `.py` files of the bundled widgets into the user's widgets folder at start, and updates them there as long as the user did not edit them.
 
 ## Handling Dependencies
 Dependencies are declared declaratively, not installed by your own code -
 there is no `install_dependencies()` method to implement.
 
-List every dependency as one `package==version` line per line, inside a
+List every dependency on its own line, as `package>=version`, inside a
 `Dependencies:` block in your widget file's module docstring:
 
 ```python
@@ -382,41 +355,39 @@ List every dependency as one `package==version` line per line, inside a
 MyCustomWidget
 
 Dependencies:
-PyQt5==5.15.6
-requests==2.28.1
+PyQt6>=6.5
+requests>=2.28.1
 """
 ```
 
 `WidgetManager` parses this block automatically (see
-`parse_dependencies()` in `src/utils/widget_loader.py`) and installs
-anything missing via `PackageManager` before your widget is activated -
-you don't write or call any install logic yourself. `PyQt5` is assumed
+`parse_dependencies()` in `src/utils/widget_loader.py`). If something is
+missing, the settings window shows an **Install** button instead of the switch -
+you don't write or call any install logic yourself. `PyQt6` is always there
 and doesn't strictly need to be listed, but doing so anyway is the
 convention every bundled widget follows.
 
 A few things worth knowing about how this works in practice:
-- If the exact package (and version) is already importable in the running
+- If the package is already importable in the running
   process - true for anything the app was built with, like `psutil` or
-  `requests` - it's used as-is; nothing gets reinstalled.
+  `requests` - it's used as-is; nothing gets reinstalled. `==2.28.1` also accepts a
+  newer 2.x version.
 - Otherwise, dependencies are installed into the app's own managed
   packages folder (`%APPDATA%\Imolia Desktop Customizer\packages`) via
   pip, using an embedded Python interpreter when running as a packaged
   `.exe`. This requires internet access and can take a moment the first
   time a genuinely new dependency is needed.
-- **Packages with compiled parts (C extensions) can't be installed this way
-  in the packaged `.exe`.** The embedded Python used for installing is a
-  different version (3.13) than the one the `.exe` runs on (3.12), so a
-  compiled package it installs can't be imported. Pure-Python packages are
-  fine. For anything compiled (like `psutil`), add it to `hiddenimports` in
+- **A package needs a ready-made wheel on PyPI** to be installable in the
+  packaged `.exe`; packages that must be compiled during installation can't
+  be installed. If your widget needs one, add it to `hiddenimports` in
   `Imolia Desktop Customizer.spec` so it's bundled when the app is built.
   The same goes for standard-library modules that only a widget uses, such as
   `imaplib` and `winsound` (used by the Gmail Inbox widget): PyInstaller only
   includes what the app itself imports, so a widget needing more fails with
   `ModuleNotFoundError` in the `.exe` until the module is listed there and the
   app is rebuilt.
-- Pin exact versions. An unpinned or since-removed version can make
-  installation fail outright - `requests==2.22.1` in this project's own
-  `requirements.txt` did exactly that after PyPI stopped distributing it.
+- Prefer a minimum version (`requests>=2.28`) over an exact one: an exact
+  version can disappear from PyPI, and then installing fails.
 
 ## Error Handling and Logging
 The program writes its log to `%APPDATA%\Imolia Desktop Customizer\logs\app.log` (it rotates at 2 MB). Only loggers whose name starts with `DesktopCustomizer` end up in that file, so name yours like this:
@@ -454,29 +425,26 @@ logger.error("Error message")
   - Check file permissions for the configuration file location.
   - If you copy a widget file to run multiple instances, make sure each
     copy's config filename is derived from its own filename (see the
-    ESP32 Web Dashboard widget) - a fixed filename means every copy
+    Web dashboard widget) - a fixed filename means every copy
     overwrites the same shared file.
 - Settings dialog crashes on Save:
-  - If your `get_config()` calls `super().get_config()`, make sure
-    `add_custom_section()` created a `self.color_button` - see the
-    gotcha explained under "Creating a Widget Settings Dialog".
+  - `app.log` shows the error. Check that every field `get_config()` reads
+    is created in one of the section methods.
 - Dependency issues:
   - Double-check the `Dependencies:` block in your widget's docstring -
-    package names and versions must match exactly what's installable
-    from PyPI (a removed/yanked version will fail every time).
+    the package name must be the name on PyPI, and the version must exist
+    there (a removed version fails every time).
   - Installing a new dependency in a packaged `.exe` requires internet
     access; check the app log if it seems to hang or fail silently.
 
 ## Example Widgets
 For more detailed examples, refer to the following widgets in the `widgets` folder:
-- Clock Widget - color picker + font/format settings, the reference `choose_color`/`get_config` pattern
-- System Monitor Widget - a periodic `QTimer` update, with its own defensive error handling
+- Clock Widget - a short, complete example: a `QTimer`, translations and a settings dialog
 - System Overview Widget - a custom-painted interface (`QPainter`), live graphs, and measuring in a background thread
-- Calculator Widget, Modern Todo Widget, Quick Notes Widget, Pomodoro Productivity Timer Widget - small, simple widgets
+- Calculator, To-do List, Quick Notes and Pomodoro Timer Widget - small, simple widgets in the shared look
 - Google Calendar Widget - fetching data from the network in a background thread, with a cache of the last result
 - Gmail Inbox Widget - the most complete example: background threads and signals, encrypted passwords (DPAPI), a custom-painted interface with an embedded text view, graceful behavior when an optional module is missing, and an extensive test file
-- LLM Chat Widget - an API key stored encrypted, a request in a background thread, and support for two versions of a library
-- ESP32 Web Dashboard Widget - `QWebEngineView`, a fully custom settings dialog with no color/behavior section, and a per-file (not fixed) config filename to safely support running multiple copies at once
+- Web Dashboard Widget - `QWebEngineView`, a settings dialog with a list of devices, and a per-file (not fixed) config filename to safely support running multiple copies at once
 
 These examples demonstrate various techniques and best practices for widget development.
 

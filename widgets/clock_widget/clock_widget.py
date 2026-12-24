@@ -17,19 +17,40 @@
 Clock Widget for Imolia Desktop Customization Tool
 
 Dependencies:
-PyQt5==5.15.6
+PyQt6>=6.5
 
 """
 
 import json
 import os
-from PyQt5.QtWidgets import (QVBoxLayout, QLabel, QDialog, QSpinBox, QColorDialog, 
-                             QPushButton, QHBoxLayout, QComboBox, QGroupBox, QFontComboBox)
-from PyQt5.QtCore import QTimer, QTime, Qt, QSize, QPoint
-from PyQt5.QtGui import QFont, QFontMetrics, QResizeEvent, QColor, QPainter, QPen
-from src.utils.draggable_widget import DraggableWidget, WidgetSettingsDialog
+from PyQt6.QtCore import QTime, QTimer, Qt
+from PyQt6.QtGui import QFont, QFontMetrics
+from PyQt6.QtWidgets import QComboBox, QFontComboBox, QLabel, QSpinBox, QVBoxLayout
+from src.utils.draggable_widget import ColorButton, PanelSettingsDialog, PanelWidget
+from src.utils.i18n import translator
 
-class ClockWidget(DraggableWidget):
+WIDGET_NAME = {'en': 'Clock', 'nl': 'Klok'}
+WIDGET_DESCRIPTION = {'en': 'The time, in your own font and color.',
+                      'nl': 'De tijd, in je eigen lettertype en kleur.'}
+WIDGET_ICON = '🕒'
+
+t = translator(nl={
+    'Appearance': 'Uiterlijk',
+    'Time format:': 'Tijdnotatie:',
+    'Font:': 'Lettertype:',
+    'Style:': 'Stijl:',
+    'Normal': 'Normaal',
+    'Bold': 'Vet',
+    'Italic': 'Cursief',
+    'Bold Italic': 'Vet cursief',
+    'Color:': 'Kleur:',
+    'Background opacity:': 'Dekking achtergrond:',
+    'none': 'geen',
+})
+FONT_STYLES = ('Normal', 'Bold', 'Italic', 'Bold Italic')
+
+
+class ClockWidget(PanelWidget):
     def __init__(self):
         super().__init__()
         self.config = self.load_config()
@@ -47,7 +68,8 @@ class ClockWidget(DraggableWidget):
             'time_format': 'hh:mm:ss',
             'size': (250, 100),
             'position': (100, 100),
-            'font_family': 'Arial',
+            'bg_opacity': 100,
+            'font_family': 'Segoe UI',
             'font_style': 'Normal'
         }
 
@@ -60,7 +82,7 @@ class ClockWidget(DraggableWidget):
         layout = QVBoxLayout()
         layout.setContentsMargins(0, 0, 0, 0)
         self.time_label = QLabel()
-        self.time_label.setAlignment(Qt.AlignCenter)
+        self.time_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.time_label)
         self.setLayout(layout)
 
@@ -70,7 +92,7 @@ class ClockWidget(DraggableWidget):
         position = self.config.get('position', (100, 100))
         self.move(*position)
 
-        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.updateStyle()
         
         timer = QTimer(self)
@@ -90,6 +112,7 @@ class ClockWidget(DraggableWidget):
         color = self.config.get('color', '#FFFFFF')
         self.time_label.setStyleSheet(f"color: {color}; background-color: transparent;")
         self.adjustFont()
+        self.update()
 
     def adjustFont(self):
         font = QFont(self.config.get('font_family', 'Arial'))
@@ -125,26 +148,18 @@ class ClockWidget(DraggableWidget):
             # worden.
             bounding_rect = metrics.boundingRect(text)
             text_width = max(metrics.horizontalAdvance(text), bounding_rect.x() + bounding_rect.width())
-            needed_width = max(self.minimumWidth(), text_width + 10)
+            needed_width = max(self.minimumWidth(), text_width + 32)
             if abs(needed_width - self.width()) > 2:
                 self._fitting_to_content = True
                 try:
                     self.resize(needed_width, self.height())
                 finally:
                     self._fitting_to_content = False
+                # Tijdens een resizeEvent werkt de layout nog met de oude breedte.
+                QTimer.singleShot(0, self._center_text)
 
-    def paintEvent(self, event):
-        super().paintEvent(event)
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        
-        # Draw only the resize handle
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor(200, 200, 200, 128))
-        painter.drawRect(self.width() - self.resize_handle_size, 
-                         self.height() - self.resize_handle_size,
-                         self.resize_handle_size,
-                         self.resize_handle_size)
+    def _center_text(self):
+        self.layout().setGeometry(self.rect())
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -164,80 +179,52 @@ class ClockWidget(DraggableWidget):
         self.save_config()
 
     def openSettings(self):
-        dialog = ClockSettingsDialog(self)
-        if dialog.exec_():
-            new_config = dialog.get_config()
-            self.updateConfig(new_config)
+        ClockSettingsDialog(self).exec()
 
-class ClockSettingsDialog(WidgetSettingsDialog):
-    def __init__(self, widget, parent=None):
-        super().__init__(widget, parent)
+
+class ClockSettingsDialog(PanelSettingsDialog):
+    def add_behavior_section(self, layout):
+        pass  # de klok loopt altijd per seconde
 
     def add_custom_section(self, layout):
-        custom_group = QGroupBox("Clock Settings")
-        custom_layout = QVBoxLayout()
-        
-        # Time format
-        format_layout = QHBoxLayout()
-        format_layout.addWidget(QLabel("Time format:"))
+        config = self.widget.config
+        form = self.form_section(layout, t('Appearance'))
+
         self.format_combo = QComboBox()
         self.format_combo.addItems(['hh:mm', 'hh:mm:ss', 'hh:mm:ss ap'])
-        self.format_combo.setCurrentText(self.widget.config.get('time_format', 'hh:mm:ss'))
-        format_layout.addWidget(self.format_combo)
-        custom_layout.addLayout(format_layout)
-        
-        # Font family
-        font_family_layout = QHBoxLayout()
-        font_family_layout.addWidget(QLabel("Font family:"))
+        self.format_combo.setCurrentText(config.get('time_format', 'hh:mm:ss'))
+        form.addRow(t('Time format:'), self.format_combo)
+
         self.font_family_combo = QFontComboBox()
-        self.font_family_combo.setCurrentFont(QFont(self.widget.config.get('font_family', 'Arial')))
-        font_family_layout.addWidget(self.font_family_combo)
-        custom_layout.addLayout(font_family_layout)
+        self.font_family_combo.setCurrentFont(QFont(config.get('font_family', 'Arial')))
+        form.addRow(t('Font:'), self.font_family_combo)
 
-        # Font style
-        font_style_layout = QHBoxLayout()
-        font_style_layout.addWidget(QLabel("Font style:"))
         self.font_style_combo = QComboBox()
-        self.font_style_combo.addItems(['Normal', 'Bold', 'Italic', 'Bold Italic'])
-        self.font_style_combo.setCurrentText(self.widget.config.get('font_style', 'Normal'))
-        font_style_layout.addWidget(self.font_style_combo)
-        custom_layout.addLayout(font_style_layout)
+        for style in FONT_STYLES:
+            self.font_style_combo.addItem(t(style), style)
+        self.font_style_combo.setCurrentIndex(
+            max(0, self.font_style_combo.findData(config.get('font_style', 'Normal'))))
+        form.addRow(t('Style:'), self.font_style_combo)
 
-        # Color
-        color_layout = QHBoxLayout()
-        color_layout.addWidget(QLabel("Text color:"))
-        self.color_button = QPushButton()
-        self.color_button.setStyleSheet(f"background-color: {self.widget.config.get('color', '#FFFFFF')};")
-        self.color_button.clicked.connect(self.choose_color)
-        color_layout.addWidget(self.color_button)
-        custom_layout.addLayout(color_layout)
-        
-        custom_group.setLayout(custom_layout)
-        layout.addWidget(custom_group)
+        self.color_button = ColorButton(config.get('color', '#FFFFFF'))
+        form.addRow(t('Color:'), self.color_button)
 
-    def choose_color(self):
-        color = QColorDialog.getColor(QColor(self.widget.config.get('color', '#FFFFFF')))
-        if color.isValid():
-            self.color_button.setStyleSheet(f"background-color: {color.name()};")
-            self.widget.config['color'] = color.name()
+        self.bg_opacity = QSpinBox()
+        self.bg_opacity.setRange(0, 100)
+        self.bg_opacity.setSuffix(' %')
+        self.bg_opacity.setSpecialValueText(t('none'))  # 0: alleen de cijfers
+        self.bg_opacity.setValue(int(config.get('bg_opacity', 100)))
+        form.addRow(t('Background opacity:'), self.bg_opacity)
 
     def get_config(self):
-        config = super().get_config()
-        config.update({
+        return {
             'time_format': self.format_combo.currentText(),
             'font_family': self.font_family_combo.currentFont().family(),
-            'font_style': self.font_style_combo.currentText(),
-            'color': self.widget.config['color']  # Use the color set by choose_color
-        })
-        return config
+            'font_style': self.font_style_combo.currentData(),
+            'color': self.color_button.color(),
+            'bg_opacity': self.bg_opacity.value(),
+        }
+
 
 # Important: The Widget class must be named 'Widget' for the loader to recognize it
 Widget = ClockWidget
-
-if __name__ == "__main__":
-    import sys
-    from PyQt5.QtWidgets import QApplication
-    app = QApplication(sys.argv)
-    widget = Widget()
-    widget.show()
-    sys.exit(app.exec_())

@@ -5,8 +5,7 @@ import unittest
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from PyQt5.QtGui import QCloseEvent
-from PyQt5.QtWidgets import QApplication
+from PyQt6.QtWidgets import QApplication
 
 from src.utils import draggable_widget
 from src.utils.draggable_widget import DraggableWidget
