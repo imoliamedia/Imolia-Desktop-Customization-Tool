@@ -464,28 +464,51 @@ class PackageManager:
             except Exception:
                 return True
 
+        return self._satisfies(installed_version, operator, version)
+
+    @staticmethod
+    def _satisfies(installed_version, operator, version):
+        """Voldoet installed_version aan bv. '>=' '2.0'?"""
+        if not operator:
+            return True
+        same_major = installed_version.split('.')[0] == version.split('.')[0]
         try:
+            installed, wanted = LooseVersion(installed_version), LooseVersion(version)
             if operator == '==':
-                return installed_version == version
-            elif operator == '>=':
-                return LooseVersion(installed_version) >= LooseVersion(version)
-            elif operator == '<=':
-                return LooseVersion(installed_version) <= LooseVersion(version)
-            elif operator == '>':
-                return LooseVersion(installed_version) > LooseVersion(version)
-            elif operator == '<':
-                return LooseVersion(installed_version) < LooseVersion(version)
-            elif operator == '~=':
-                return LooseVersion(installed_version) >= LooseVersion(version) and \
-                       installed_version.split('.')[0] == version.split('.')[0]
-            elif operator == '!=':
+                # Een nieuwere versie binnen dezelfde hoofdversie is ook goed: anders
+                # zou een widget die nog om bv. requests==2.28.1 vraagt niet meer
+                # werken zodra de app een veiligere 2.x meelevert.
+                return installed_version == version or (installed > wanted and same_major)
+            if operator == '>=':
+                return installed >= wanted
+            if operator == '<=':
+                return installed <= wanted
+            if operator == '>':
+                return installed > wanted
+            if operator == '<':
+                return installed < wanted
+            if operator == '~=':
+                return installed >= wanted and same_major
+            if operator == '!=':
                 return installed_version != version
         except Exception:
-            # Bij twijfel niet onnodig een werkende, meegebundelde dependency
-            # als "ontbrekend" bestempelen.
+            # Bij twijfel niet onnodig een werkende dependency als
+            # "ontbrekend" bestempelen.
             return True
-
         return True
+
+    def _version_in_packages_dir(self, package_name):
+        """Versie van een package dat de app zelf in de packages-map installeerde, of None.
+
+        Kijkt naar de package-informatie en niet naar een import: de module heet soms
+        anders dan het package (Pillow importeer je als PIL).
+        """
+        wanted = re.sub(r'[-_.]+', '-', package_name).lower()
+        for dist in importlib.metadata.distributions(path=[self.base_dir]):
+            name = dist.metadata['Name']
+            if name and re.sub(r'[-_.]+', '-', name).lower() == wanted:
+                return dist.version
+        return None
 
     def _package_installed(self, package_spec):
         """
@@ -511,137 +534,22 @@ class PackageManager:
             self._save_status()
             return True
 
-        if not self.python_path:
-            logger.error("Geen Python executable gevonden bij controleren van package")
-            return False
+        installed_version = self._version_in_packages_dir(package_name)
+        return installed_version is not None and self._satisfies(installed_version, operator, version)
 
-        # Controleer eerst in de status data
-        if package_name in self.status_data['packages']:
-            # Als er geen versie constraint is, is het package geïnstalleerd
-            if not operator:
-                return True
-                
-            # Controleer versie constraint
-            installed_version = self.status_data['packages'][package_name].get('version')
-            if installed_version:
-                if operator == '==':
-                    return installed_version == version
-                elif operator == '>=':
-                    return LooseVersion(installed_version) >= LooseVersion(version)
-                elif operator == '<=':
-                    return LooseVersion(installed_version) <= LooseVersion(version)
-                elif operator == '>':
-                    return LooseVersion(installed_version) > LooseVersion(version)
-                elif operator == '<':
-                    return LooseVersion(installed_version) < LooseVersion(version)
-                elif operator == '~=':
-                    # Compatible release operator (PEP 440)
-                    return LooseVersion(installed_version) >= LooseVersion(version) and \
-                           installed_version.split('.')[0] == version.split('.')[0]
-                elif operator == '!=':
-                    return installed_version != version
-        
-        # Als we hier komen, is het package niet gevonden in de status data, 
-        # of de versie constraint is niet voldaan. Laten we direct controleren.
-        try:
-            # Voer Python commando uit om te controleren of het package is geïnstalleerd
-            if not operator:
-                # Controleer alleen of het package is geïnstalleerd
-                logger.info(f"Controleren of package {package_name} is geïnstalleerd")
-                cmd = f"""
-import sys
-try:
-    import {package_name}
-    print('1')
-except ImportError:
-    print('0')
-"""
-            else:
-                # Controleer versie constraint
-                logger.info(f"Controleren of package {package_name} voldoet aan versie constraint {operator}{version}")
-                cmd = f"""
-import sys
-try:
-    import {package_name}
-    import pkg_resources
-    try:
-        pkg_dist = pkg_resources.get_distribution('{package_name}')
-        print(f'1:{{pkg_dist.version}}')
-    except pkg_resources.DistributionNotFound:
-        print('0:not-found')
-except ImportError:
-    print('0:import-error')
-"""
-            
-            # Voeg package directory toe aan PYTHONPATH
-            env = os.environ.copy()
-            if 'PYTHONPATH' in env:
-                env['PYTHONPATH'] = f"{self.base_dir};{env['PYTHONPATH']}"
-            else:
-                env['PYTHONPATH'] = self.base_dir
-            
-            # Voer het commando uit
-            result = subprocess.run(
-                [self.python_path, "-c", cmd],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                env=env,
-                startupinfo=self._get_startupinfo()
-            )
-            
-            if result.returncode != 0:
-                logger.error(f"Fout bij controleren van package {package_name}: {result.stderr}")
-                return False
-                
-            output = result.stdout.strip()
-            logger.info(f"Package check resultaat voor {package_name}: '{output}'")
-            
-            # Verwerk output
-            if not operator:
-                # Bewaar in status data
-                if output == '1':
-                    self.status_data['packages'][package_name] = {
-                        'installed': datetime.now().isoformat(),
-                        'version': None
-                    }
-                    self._save_status()
-                return output == '1'
-                
-            # Verwerk versie constraint
-            if output.startswith('1:'):
-                installed_version = output.split(':')[1]
-                
-                # Bewaar in status data
-                self.status_data['packages'][package_name] = {
-                    'installed': datetime.now().isoformat(),
-                    'version': installed_version
-                }
-                self._save_status()
-                
-                # Vergelijk versies op basis van operator
-                if operator == '==':
-                    return installed_version == version
-                elif operator == '>=':
-                    return LooseVersion(installed_version) >= LooseVersion(version)
-                elif operator == '<=':
-                    return LooseVersion(installed_version) <= LooseVersion(version)
-                elif operator == '>':
-                    return LooseVersion(installed_version) > LooseVersion(version)
-                elif operator == '<':
-                    return LooseVersion(installed_version) < LooseVersion(version)
-                elif operator == '~=':
-                    # Compatible release operator (PEP 440)
-                    return LooseVersion(installed_version) >= LooseVersion(version) and \
-                           installed_version.split('.')[0] == version.split('.')[0]
-                elif operator == '!=':
-                    return installed_version != version
-                    
-            return False
-        except Exception as e:
-            logger.exception(f"Fout bij controleren of package {package_spec} is geïnstalleerd")
-            return False
-    
+    @staticmethod
+    def _target_python_args():
+        """Extra pip-argumenten zodat pakketten passen bij de Python van de app zelf.
+
+        In de gebouwde app draait pip op de embedded Python (3.13), terwijl de app
+        op een andere versie draait (3.12). Zonder deze argumenten kiest pip
+        gecompileerde bestanden voor 3.13, die de app niet kan laden.
+        """
+        if not getattr(sys, 'frozen', False):
+            return []  # vanuit de broncode is het dezelfde Python
+        return ['--python-version', f'{sys.version_info.major}.{sys.version_info.minor}',
+                '--implementation', 'cp', '--only-binary=:all:']
+
     def install_package(self, package_spec):
         """
         Installeer een package zonder virtuele omgeving.
@@ -669,12 +577,15 @@ except ImportError:
             package_spec,
             '--target', self.base_dir,
             '--upgrade'
-        ])
+        ] + self._target_python_args())
         
         if returncode != 0:
             logger.error(f"Fout bij installeren van {package_spec}: {stderr}")
             return False, stderr
             
+        # De app draait al: laat Python de nieuwe bestanden in de packages-map zien.
+        importlib.invalidate_caches()
+
         # Update status data
         package_name, operator, version = self._parse_package_spec(package_spec)
         self.status_data['packages'][package_name] = {
