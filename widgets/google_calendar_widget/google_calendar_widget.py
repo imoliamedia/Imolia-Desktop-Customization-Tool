@@ -20,7 +20,7 @@ Dependencies:
 PyQt5==5.15.6
 icalendar==5.0.7
 recurring_ical_events==2.0.2
-requests==2.28.1
+requests>=2.28.1
 
 """
 
@@ -29,6 +29,7 @@ import os
 import logging
 from datetime import datetime, timedelta, date
 import traceback
+from urllib.parse import urlsplit
 
 from PyQt5.QtWidgets import (QVBoxLayout, QHBoxLayout, QCalendarWidget, 
                              QListWidget, QListWidgetItem, QPushButton, QDialog, 
@@ -110,6 +111,61 @@ except ImportError:
 
 # Logger instellen
 logger = logging.getLogger('DesktopCustomizer.GoogleCalendarWidget')
+
+
+def calendar_label(url):
+    """Naam voor in meldingen en logs. Een iCal-adres is geheim (wie het heeft, kan de
+    agenda lezen), dus alleen de servernaam wordt getoond."""
+    return urlsplit(url).hostname or 'agenda'
+
+
+def without_url(text, url):
+    """Haal het geheime adres uit een foutmelding; requests zet het pad er ook los in."""
+    path = urlsplit(url).path
+    text = str(text).replace(url, calendar_label(url))
+    return text.replace(path, '/***') if len(path) > 1 else text
+
+
+def to_local(value):
+    """Tijdstip zonder tijdzone, in de tijd van deze pc. Een datum (hele dag) blijft een datum.
+
+    Google levert gewone afspraken in UTC aan; enkel de tijdzone weglaten toonde ze
+    een uur (in de zomer twee uur) te vroeg.
+    """
+    if isinstance(value, datetime) and value.tzinfo is not None:
+        return value.astimezone().replace(tzinfo=None)
+    return value
+
+
+def event_start(event):
+    return to_local(event.get('DTSTART').dt)
+
+
+def is_all_day(event):
+    return not isinstance(event_start(event), datetime)
+
+
+def event_days(event):
+    """(eerste dag, laatste dag) van een afspraak."""
+    start = event_start(event)
+    first = start.date() if isinstance(start, datetime) else start
+    end_property = event.get('DTEND')
+    if end_property is None:
+        return first, first
+    end = to_local(end_property.dt)
+    # Het einde telt zelf niet mee: een hele dag eindigt volgens iCal op de dag erna.
+    if isinstance(end, datetime):
+        last = (end - timedelta(microseconds=1)).date()
+    else:
+        last = end - timedelta(days=1)
+    return first, max(first, last)
+
+
+def sort_key(event):
+    """Hele-dagafspraken en afspraken met een uur zijn niet rechtstreeks te vergelijken."""
+    start = event_start(event)
+    return start if isinstance(start, datetime) else datetime.combine(start, datetime.min.time())
+
 
 class GoogleCalendarWidget(DraggableWidget):
     # (events of None bij mislukken, foutmeldingen, show_errors) - vanuit de achtergrondthread
@@ -240,9 +296,27 @@ class GoogleCalendarWidget(DraggableWidget):
             
             self.timer.start(update_interval)
             logger.info(f"Update timer ingesteld op {update_interval} ms")
+
+            # Om middernacht moet de lijst mee naar de nieuwe dag.
+            self._today = date.today()
+            self.day_timer = QTimer(self)
+            self.day_timer.timeout.connect(self._check_new_day)
+            self.day_timer.start(60000)
         except Exception as e:
             logger.error(f"Fout bij instellen update timer: {e}")
             logger.error(traceback.format_exc())
+
+    def _check_new_day(self):
+        today = date.today()
+        if today == self._today:
+            return
+        previous, self._today = self._today, today
+        if self.calendar.selectedDate().toPyDate() == previous:
+            # Stond "vandaag" geselecteerd, dan schuift de selectie mee.
+            # Dat ververst via selectionChanged ook de lijst.
+            self.calendar.setSelectedDate(QDate(today.year, today.month, today.day))
+        else:
+            self.updateEventList()
 
     def updateCalendar(self, show_errors=False):
         """Start het ophalen van de agenda's op de achtergrond; de UI blijft bruikbaar.
@@ -264,7 +338,7 @@ class GoogleCalendarWidget(DraggableWidget):
                 self._refetch_requested = show_errors
                 return True
 
-            logger.info("Kalender bijwerken gestart (op de achtergrond)...")
+            logger.debug("Kalender bijwerken gestart (op de achtergrond)...")
             self._fetching = True
             if self._events is None and self.eventList.count() == 0:
                 self.eventList.addItem("Agenda gebeurtenissen laden...")
@@ -310,7 +384,7 @@ class GoogleCalendarWidget(DraggableWidget):
                 self.events_loaded = True
                 self.updateCalendarWithEvents(events)
                 self.updateEventList()
-                logger.info("Kalender succesvol bijgewerkt")
+                logger.debug("Kalender succesvol bijgewerkt")
         except Exception as e:
             logger.error(f"Fout bij verwerken van opgehaalde agenda: {e}")
             logger.error(traceback.format_exc())
@@ -331,18 +405,19 @@ class GoogleCalendarWidget(DraggableWidget):
 
         for url in urls:
             try:
-                logger.info(f"Events ophalen van: {url}")
+                label = calendar_label(url)
+                logger.debug(f"Events ophalen van {label}")
                 response = requests.get(url, timeout=10)
 
                 if response.status_code != 200:
-                    error_msg = f"URL {url} retourneerde status code {response.status_code}"
+                    error_msg = f"{label} gaf foutcode {response.status_code}"
                     logger.error(error_msg)
                     error_messages.append(error_msg)
                     continue
 
                 cal_text = response.text
                 if not cal_text.startswith('BEGIN:VCALENDAR'):
-                    error_msg = f"URL is geen geldige iCalendar feed: {url}"
+                    error_msg = f"Het adres bij {label} is geen geldige iCalendar-agenda"
                     logger.error(error_msg)
                     error_messages.append(error_msg)
                     continue
@@ -356,15 +431,15 @@ class GoogleCalendarWidget(DraggableWidget):
                     event['CALENDAR_URL'] = url
 
                 all_events.extend(events)
-                logger.info(f"{len(events)} events opgehaald van {url}")
+                logger.debug(f"{len(events)} events opgehaald van {label}")
             except requests.exceptions.RequestException as e:
-                error_msg = f"Netwerk fout bij ophalen kalender van {url}: {str(e)}"
+                error_msg = f"Netwerkfout bij ophalen van {label}: {without_url(e, url)}"
                 logger.error(error_msg)
                 error_messages.append(error_msg)
             except Exception as e:
-                error_msg = f"Fout bij ophalen kalender van {url}: {str(e)}"
+                error_msg = f"Fout bij ophalen van {label}: {without_url(e, url)}"
                 logger.error(error_msg)
-                logger.error(traceback.format_exc())
+                logger.error(without_url(traceback.format_exc(), url))
                 error_messages.append(error_msg)
 
         return all_events, error_messages
@@ -380,20 +455,18 @@ class GoogleCalendarWidget(DraggableWidget):
                 return
                 
             for event in events:
-                event_date = event.get('DTSTART').dt
-                if isinstance(event_date, datetime):
-                    event_date = event_date.date()
-                    
                 # Maak een tekstopmaak voor deze datum
                 format = QTextCharFormat()
                 event_color = self.config['colors'].get(event['CALENDAR_URL'], '#FFB347')
                 format.setBackground(QColor(event_color))
                 
-                # Stel de opmaak in voor deze datum
-                qdate = QDate(event_date.year, event_date.month, event_date.day)
-                self.calendar.setDateTextFormat(qdate, format)
+                # Stel de opmaak in voor elke dag van de afspraak
+                day, last_day = event_days(event)
+                while day <= last_day:
+                    self.calendar.setDateTextFormat(QDate(day.year, day.month, day.day), format)
+                    day += timedelta(days=1)
             
-            logger.info(f"Kalender bijgewerkt met {len(events)} events")
+            logger.debug(f"Kalender bijgewerkt met {len(events)} events")
         except Exception as e:
             logger.error(f"Fout bij bijwerken kalender met events: {e}")
             logger.error(traceback.format_exc())
@@ -425,18 +498,17 @@ class GoogleCalendarWidget(DraggableWidget):
             events_on_date = []
             
             for e in events:
-                start_dt = e.get('DTSTART').dt
-                event_date = start_dt.date() if isinstance(start_dt, datetime) else start_dt
-                if event_date == selected_date:
+                first_day, last_day = event_days(e)
+                if first_day <= selected_date <= last_day:
                     events_on_date.append(e)
             
             # Sorteer op starttijd
-            events_on_date.sort(key=lambda x: x.get('DTSTART').dt)
+            events_on_date.sort(key=sort_key)
             
             # Voeg events toe aan lijst (beperkt tot ingesteld aantal)
             if events_on_date:
                 for event in events_on_date[:self.config['num_events']]:
-                    start_time = event.get('DTSTART').dt
+                    start_time = event_start(event)
                     if isinstance(start_time, datetime):
                         start_time_str = start_time.strftime('%H:%M')
                     else:
@@ -453,7 +525,7 @@ class GoogleCalendarWidget(DraggableWidget):
             else:
                 self.eventList.addItem("Geen events voor deze datum.")
                 
-            logger.info(f"{len(events_on_date)} events getoond voor {selected_date}")
+            logger.debug(f"{len(events_on_date)} events getoond voor {selected_date}")
         except Exception as e:
             logger.error(f"Fout bij bijwerken eventlijst: {e}")
             logger.error(traceback.format_exc())
@@ -476,20 +548,13 @@ class GoogleCalendarWidget(DraggableWidget):
                 return
                 
             now = datetime.now()
-            
-            # Hulpfunctie voor het omzetten van datum naar datetime
-            def get_start_datetime(event):
-                start = event.get('DTSTART').dt
-                if isinstance(start, date) and not isinstance(start, datetime):
-                    return datetime.combine(start, datetime.min.time())
-                return start.replace(tzinfo=None) if start.tzinfo else start
-            
-            # Filter events die in de toekomst liggen
+
+            # Afspraken die nog moeten beginnen. Een hele-dagafspraak telt mee
+            # tot en met zijn laatste dag, dus ook die van vandaag.
             upcoming_events = []
             for e in events:
-                event_start = get_start_datetime(e)
-                if event_start >= now:
-                    upcoming_events.append((event_start, e))
+                if (event_days(e)[1] >= now.date()) if is_all_day(e) else (event_start(e) >= now):
+                    upcoming_events.append((sort_key(e), e))
             
             # Sorteer op startdatum/-tijd
             upcoming_events.sort(key=lambda x: x[0])
@@ -511,7 +576,7 @@ class GoogleCalendarWidget(DraggableWidget):
                         displayed_events.append(event_key)
                         
                         # Formatteer de datum/tijd
-                        start_time_str = self.format_date(start_time)
+                        start_time_str = self.format_date(event_start(event))
                         
                         # Maak een nieuw item
                         item = QListWidgetItem(f"{start_time_str} - {event.get('SUMMARY', '')}")
@@ -524,7 +589,7 @@ class GoogleCalendarWidget(DraggableWidget):
             else:
                 self.eventList.addItem("Geen aankomende events gevonden.")
                     
-            logger.info(f"{len(displayed_events)} aankomende events getoond")
+            logger.debug(f"{len(displayed_events)} aankomende events getoond")
         except Exception as e:
             logger.error(f"Fout bij tonen aankomende events: {e}")
             logger.error(traceback.format_exc())
@@ -809,7 +874,7 @@ class GoogleCalendarSettingsDialog(QDialog):
             # Bewaar referentie naar deze inputs
             self.url_inputs.append((url_input, color_button, url_container))
             
-            logger.info(f"URL input toegevoegd: {url}")
+            logger.debug("URL input toegevoegd")
         except Exception as e:
             logger.error(f"Fout bij toevoegen URL input: {e}")
             logger.error(traceback.format_exc())
