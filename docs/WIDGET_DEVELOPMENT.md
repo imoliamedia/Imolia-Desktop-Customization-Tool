@@ -52,6 +52,8 @@ All widgets in the Imolia Desktop Customizer should inherit from the `DraggableW
 - Basic configuration management
 - Integration with the main application
 
+Inherit from `PanelWidget` instead to get the look of the bundled widgets as well, see [Styling Your Widget](#styling-your-widget).
+
 Key concepts:
 - Widgets are self-contained modules
 - Each widget manages its own configuration
@@ -60,9 +62,9 @@ Key concepts:
 - Calls to your `save_config()` are bundled, see [Saving Configuration Without Flooding the Disk](#saving-configuration-without-flooding-the-disk)
 
 ## Creating Your First Widget
-Here's a template for creating a basic widget, following the same
-`DraggableWidget` + `WidgetSettingsDialog` pattern used by every bundled
-widget (clock, calculator, ...):
+Here's a template for a basic widget, following the same
+`PanelWidget` + `PanelSettingsDialog` pattern as the bundled
+widgets (calculator, to-do list, ...):
 
 ```python
 """
@@ -74,9 +76,8 @@ PyQt6>=6.5
 
 import json
 import os
-from PyQt6.QtWidgets import QVBoxLayout, QLabel
-from PyQt6.QtGui import QFont
-from src.utils.draggable_widget import ColorButton, DraggableWidget, WidgetSettingsDialog
+from PyQt6.QtWidgets import QLabel, QLineEdit, QVBoxLayout
+from src.utils.draggable_widget import PanelSettingsDialog, PanelWidget
 from src.utils.i18n import translator
 
 # Shown in the settings window. Read without running your file, so use plain text here.
@@ -85,21 +86,22 @@ WIDGET_DESCRIPTION = {'en': 'Says hello.', 'nl': 'Zegt hallo.'}
 WIDGET_ICON = '👋'
 
 t = translator(nl={
-    "Hello, I'm a custom widget!": 'Hallo, ik ben een eigen widget!',
-    'Appearance': 'Uiterlijk',
-    'Text color:': 'Tekstkleur:',
+    'Hello, {name}!': 'Hallo, {name}!',
+    'Greeting': 'Begroeting',
+    'Name:': 'Naam:',
 })
 
-class MyCustomWidget(DraggableWidget):
+class MyCustomWidget(PanelWidget):
     def __init__(self):
         super().__init__()
-        self.config = self.load_config()
         self.initUI()
 
     def load_config(self):
         config_path = os.path.join(os.path.dirname(__file__), 'my_custom_widget_config.json')
         default_config = {
-            'color': 'white',
+            'name': 'world',
+            'panel_text_color': '#ffffff',
+            'bg_opacity': 100,
             'size': (200, 100),
             'position': (100, 100),
         }
@@ -115,10 +117,11 @@ class MyCustomWidget(DraggableWidget):
             json.dump(self.config, f)
 
     def initUI(self):
-        layout = QVBoxLayout()
-        self.label = QLabel(t("Hello, I'm a custom widget!"))
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 10, 12, 14)
+        self.label = QLabel()
+        self.label.setObjectName('title')  # bold; 'dim' is for less important text
         layout.addWidget(self.label)
-        self.setLayout(layout)
 
         self.setMinimumSize(100, 50)
         size = self.config.get('size', (200, 100))
@@ -128,26 +131,13 @@ class MyCustomWidget(DraggableWidget):
         self.move(*position)
 
         self.updateStyle()
+        self.show_greeting()
 
-    def updateStyle(self):
-        color = self.config.get('color', 'white')
-        self.setStyleSheet(f"""
-            QWidget {{
-                color: {color};
-                background-color: rgba(0, 0, 0, 100);
-                border-radius: 10px;
-            }}
-        """)
-        self.adjustFontSize()
-
-    def adjustFontSize(self):
-        font = QFont()
-        font.setPixelSize(int(self.height() * 0.2))
-        self.label.setFont(font)
+    def show_greeting(self):
+        self.label.setText(t('Hello, {name}!', name=self.config['name']))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self.adjustFontSize()
         self.config['size'] = (self.width(), self.height())
         self.save_config()
 
@@ -157,24 +147,21 @@ class MyCustomWidget(DraggableWidget):
         self.save_config()
 
     def updateConfig(self, new_config):
-        self.config.update(new_config)
-        self.updateStyle()
-        self.save_config()
+        super().updateConfig(new_config)  # stores the values and applies the style
+        self.show_greeting()
 
     def openSettings(self):
         MyCustomWidgetSettingsDialog(self).exec()
 
-class MyCustomWidgetSettingsDialog(WidgetSettingsDialog):
-    def add_behavior_section(self, layout):
-        pass  # leave this method out if your widget has an update interval
-
+class MyCustomWidgetSettingsDialog(PanelSettingsDialog):
     def add_custom_section(self, layout):
-        form = self.form_section(layout, t('Appearance'))
-        self.color_button = ColorButton(self.widget.config['color'])
-        form.addRow(t('Text color:'), self.color_button)
+        form = self.form_section(layout, t('Greeting'))
+        self.name_input = QLineEdit(self.widget.config['name'])
+        form.addRow(t('Name:'), self.name_input)
+        self.add_appearance_section(layout)  # text color and background opacity
 
     def get_config(self):
-        return {'color': self.color_button.color()}
+        return {**super().get_config(), 'name': self.name_input.text()}
 
 # Important: The class must be named 'Widget' for the loader to recognize it
 Widget = MyCustomWidget
@@ -186,9 +173,15 @@ Widget = MyCustomWidget
 - Use `updateConfig()` for dynamic updates to the widget's appearance and behavior.
 
 ## Styling Your Widget
-- Implement the `updateStyle` method to apply styles based on the configuration.
-- Use Qt stylesheets for complex styling.
-- Consider using transparent backgrounds for better desktop integration.
+Give your widget the look of the bundled ones by inheriting from `PanelWidget`:
+
+- It draws the dark panel with rounded corners and styles the labels, buttons, fields and lists on it. Do not set a background on `QWidget` in a style sheet of your own: that covers the panel.
+- `setObjectName('title')` makes a label a heading, `'dim'` makes it less prominent, and `'accent'` gives a button the blue color. Use `accent` for one button per widget.
+- For something extra, override `updateStyle()`, call `super().updateStyle()`, and add your rules: `self.setStyleSheet(self.styleSheet() + '...')`.
+- `PanelSettingsDialog` lets the user choose the text color (`panel_text_color`) and the background opacity (`bg_opacity`).
+- If you paint everything yourself with `QPainter`, call `draw_panel(painter, self.rect(), opacity)` first and use `ACCENT_COLOR` for highlights.
+
+You are free to choose another look: inherit from `DraggableWidget`, which draws nothing but the resize grip, and use your own style sheet. A widget that should also run on versions before 2.0 needs that too, because `PanelWidget` does not exist there.
 
 ## Making Your Widget Resizable and Draggable
 The `DraggableWidget` base class provides basic functionality for resizing and moving. 
@@ -271,7 +264,7 @@ Use `WidgetSettingsDialog` (from `src.utils.draggable_widget`). It gives your di
 
 | Method | For |
 |---|---|
-| `add_behavior_section(layout)` | The section with the update interval (`update_interval` in your config, in milliseconds). Override it with `pass` if an interval means nothing for your widget. |
+| `add_behavior_section(layout)` | The section with the update interval (`update_interval` in your config, in seconds). Override it with `pass` if an interval means nothing for your widget. |
 | `add_custom_section(layout)` | Your own fields. |
 | `get_config()` | Returns a dict with the new values. Call `super().get_config()` first if you kept the interval. |
 
@@ -354,7 +347,7 @@ The program copies the `.py` files of the bundled widgets into the user's widget
 Dependencies are declared declaratively, not installed by your own code -
 there is no `install_dependencies()` method to implement.
 
-List every dependency as one `package==version` line per line, inside a
+List every dependency on its own line, as `package>=version`, inside a
 `Dependencies:` block in your widget file's module docstring:
 
 ```python
@@ -368,8 +361,8 @@ requests>=2.28.1
 ```
 
 `WidgetManager` parses this block automatically (see
-`parse_dependencies()` in `src/utils/widget_loader.py`) and installs
-anything missing via `PackageManager` before your widget is activated -
+`parse_dependencies()` in `src/utils/widget_loader.py`). If something is
+missing, the settings window shows an **Install** button instead of the switch -
 you don't write or call any install logic yourself. `PyQt6` is always there
 and doesn't strictly need to be listed, but doing so anyway is the
 convention every bundled widget follows.
@@ -432,26 +425,26 @@ logger.error("Error message")
   - Check file permissions for the configuration file location.
   - If you copy a widget file to run multiple instances, make sure each
     copy's config filename is derived from its own filename (see the
-    ESP32 Web Dashboard widget) - a fixed filename means every copy
+    Web dashboard widget) - a fixed filename means every copy
     overwrites the same shared file.
 - Settings dialog crashes on Save:
   - `app.log` shows the error. Check that every field `get_config()` reads
     is created in one of the section methods.
 - Dependency issues:
   - Double-check the `Dependencies:` block in your widget's docstring -
-    package names and versions must match exactly what's installable
-    from PyPI (a removed/yanked version will fail every time).
+    the package name must be the name on PyPI, and the version must exist
+    there (a removed version fails every time).
   - Installing a new dependency in a packaged `.exe` requires internet
     access; check the app log if it seems to hang or fail silently.
 
 ## Example Widgets
 For more detailed examples, refer to the following widgets in the `widgets` folder:
-- Clock Widget - the shortest complete example: a `QTimer`, translations and a settings dialog
+- Clock Widget - a short, complete example: a `QTimer`, translations and a settings dialog
 - System Overview Widget - a custom-painted interface (`QPainter`), live graphs, and measuring in a background thread
-- Calculator Widget, Modern Todo Widget, Quick Notes Widget, Pomodoro Productivity Timer Widget - small, simple widgets
+- Calculator, To-do List, Quick Notes and Pomodoro Timer Widget - small, simple widgets in the shared look
 - Google Calendar Widget - fetching data from the network in a background thread, with a cache of the last result
 - Gmail Inbox Widget - the most complete example: background threads and signals, encrypted passwords (DPAPI), a custom-painted interface with an embedded text view, graceful behavior when an optional module is missing, and an extensive test file
-- ESP32 Web Dashboard Widget - `QWebEngineView`, a fully custom settings dialog with no color/behavior section, and a per-file (not fixed) config filename to safely support running multiple copies at once
+- Web Dashboard Widget - `QWebEngineView`, a settings dialog with a list of devices, and a per-file (not fixed) config filename to safely support running multiple copies at once
 
 These examples demonstrate various techniques and best practices for widget development.
 

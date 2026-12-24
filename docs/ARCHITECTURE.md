@@ -36,7 +36,7 @@ main.py ──► Settings ──► %APPDATA%\Imolia Desktop Customizer\setting
 ## Start-up (`main.py`)
 
 1. When running as a PyInstaller build (`sys.frozen`), the file first prepares the environment: the embedded Python and its `Scripts` folder are put on `PATH`, and `QT_QPA_PLATFORM_PLUGIN_PATH` and the Qt DLL folder are set (needed because PyInstaller 6 nests data under `_internal`). In every run, also from source, the QtWebEngine flags `--disable-gpu --disable-gpu-compositing --disable-software-rasterizer` are set (unless already set): Chromium's GPU rendering conflicted with the transparent overlay and could black out the screen and hide the taskbar. `QT_QUICK_BACKEND=software` is set for a related reason: by default a `QWebEngineView` switches the whole overlay window to OpenGL, and every repaint of any widget then leaked a little memory in the video driver (about 400 MB per hour).
-2. `QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)` is set at module level, before any `QApplication` exists, because the ESP32 widget loads `QtWebEngineWidgets` only later.
+2. `QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)` is set at module level, before any `QApplication` exists, because the Web dashboard widget loads `QtWebEngineWidgets` only later.
 3. `sys.excepthook` is replaced: an uncaught exception is logged and shown in a message box **once per distinct error**, the program keeps running (Qt keeps its event loop going after an error in a slot).
 4. The logger is set up. `acquire_instance_lock()` then takes a lock file (`app.lock` in the `%APPDATA%` folder); if another copy is running, a message says so and this one exits. After that `Overlay` and `SystemTrayIcon` are created. `Settings` and the language are loaded before the lock, so that message is translated too. A failure here shows a message box and exits.
 
@@ -56,10 +56,12 @@ Every widget is a `DraggableWidget` (a frameless `QWidget` with a translucent ba
 
 `WidgetSettingsDialog` is the standard settings dialog (Save/Cancel and an update-interval spinner) in the style of the program; widgets add their own fields through `form_section()`, `add_custom_section()` and `get_config()`.
 
+The **shared look** of the bundled widgets lives in the same file. `PanelWidget` draws the dark rounded panel (`draw_panel()`) and applies `panel_stylesheet()` to the buttons, fields and lists on it; `PanelSettingsDialog` adds the *Appearance* section. The two settings are `panel_text_color` and `bg_opacity`. The Gmail and System overview widgets paint everything themselves and only use `draw_panel()`; the text color of those two and of the clock is called `color`. Color settings of versions before 2.0 stay in the config files, unused, so going back to an older version works.
+
 ## Finding, loading and activating widgets (`widget_loader.py`)
 
 - **Scanning** (`WidgetManager.scan_widgets`): every `*.py` directly in the widgets folder is a candidate; subfolders are not scanned. A file counts as a widget when it contains `Widget = <name>` or `class Widget` (`is_valid_widget_file`). `parse_metadata()` reads `WIDGET_NAME`, `WIDGET_DESCRIPTION` and `WIDGET_ICON` from the file **without running it**; without a name, one is made from the file name.
-- **Dependencies** (`parse_dependencies`): read from a `Dependencies:` block in the module docstring (one `package==version` per line). If there is none, `<name>_requirements.txt` or `<name>_dependencies.json` next to the widget are tried. PyQt5 counts as present, see [Widgets for PyQt5](#widgets-for-pyqt5-pyqt5_compatpy).
+- **Dependencies** (`parse_dependencies`): read from a `Dependencies:` block in the module docstring (one `package>=version` or `package==version` per line). If there is none, `<name>_requirements.txt` or `<name>_dependencies.json` next to the widget are tried. PyQt5 counts as present, see [Widgets for PyQt5](#widgets-for-pyqt5-pyqt5_compatpy).
 - **Activating** (`activate_widget`): check the dependencies (installing them first if needed, in a background thread), import the file with `importlib` (the widgets folder and the packages folder are put on `sys.path` for the import), and instantiate its `Widget`. A module is imported once per process, so a changed widget file is picked up after a restart.
 - **Deactivating**: `widget.close()`, then `deleteLater()`, because a closed widget is still a child of the overlay and its timers keep running.
 
@@ -94,7 +96,7 @@ Handlers are attached to the logger named `DesktopCustomizer`: a rotating file h
 ## The windows (`src/gui/`)
 
 - `SettingsWindow`: one window with the pages Widgets, General and About. A switch takes effect at once: it stores `active_widgets` and calls `Overlay.load_active_widgets()`. A widget that fails to start is switched off again. Names in `active_widgets` without a file are kept. Changing the language rebuilds the window and calls `Overlay.reload_widgets()`.
-- `theme.py`: `style_window()` gives a window the style sheet for the light or dark mode of Windows. **Only the program's own windows use it**: the application itself keeps the classic light style, so widgets look the same on every PC.
+- `theme.py`: `style_window()` gives a window the style sheet for the light or dark mode of Windows. **Only the program's own windows use it**: the application itself keeps the classic light style, and the bundled widgets bring their own dark panel, so widgets look the same on every PC.
 - `SystemTrayIcon`: left-click toggles the overlay, the right-click menu has *Settings…*, *Show or hide widgets* and *Exit*.
 
 High-DPI scaling of Qt is off (`QT_ENABLE_HIGHDPI_SCALING=0`), because saved positions and sizes of widgets are in real pixels. The program's windows scale themselves with `px()`.

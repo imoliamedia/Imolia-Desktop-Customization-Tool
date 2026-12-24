@@ -37,7 +37,7 @@ This message means a widget file failed to load. The log shows why:
 
 The widget needs packages that are not installed yet. Click **Install**. This needs an internet connection. If installing fails, `app.log` shows the pip error.
 
-In the packaged program only packages without compiled parts can be installed this way; a widget that needs a compiled package must be bundled when the program is built (see the [Widget Development Guide](WIDGET_DEVELOPMENT.md#handling-dependencies)).
+The packaged program can only install packages that offer a ready-made wheel for Windows on PyPI (most do). A widget that needs another package must have it bundled when the program is built (see the [Widget Development Guide](WIDGET_DEVELOPMENT.md#handling-dependencies)).
 
 ## A widget I wrote for an older version does not work
 
@@ -50,7 +50,7 @@ The program uses PyQt6 since version 2.0. Widgets written for PyQt5 are translat
 
 ## The screen turns black or the taskbar disappears
 
-This is a rare Windows desktop-composition problem. It was fixed in version 1.1.0 (the overlay is made 1 pixel smaller than the screen, and the web view of the ESP32 widget uses software rendering). If it still happens, end the program from Task Manager and [report it](https://github.com/imoliamedia/Imolia-Desktop-Customization-Tool/issues) with the end of `app.log`.
+This is a rare Windows desktop-composition problem. It was fixed in version 1.1.0 (the overlay is made 1 pixel smaller than the screen, and the web view of the Web dashboard widget uses software rendering). If it still happens, end the program from Task Manager and [report it](https://github.com/imoliamedia/Imolia-Desktop-Customization-Tool/issues) with the end of `app.log`.
 
 ## The program uses a lot of CPU or memory
 
@@ -71,8 +71,6 @@ Increase the refresh interval in the settings of the widgets that update often (
 **System Overview**
 - GPU panels show *n/a*: they need an NVIDIA card; check that running `nvidia-smi` in a terminal works.
 - No CPU temperature: Windows does not provide it to normal programs. Run LibreHardwareMonitor to get it.
-
-
 
 **Web dashboard**
 - *The web view is not available*: install `PyQt6-WebEngine`; the packaged program already contains it.

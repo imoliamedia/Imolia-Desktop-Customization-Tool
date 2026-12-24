@@ -2,7 +2,9 @@
 
 Shows the web interface of a device on your local network - for example an ESP32 project with a built-in web server such as a climate cabinet or a hydroponics system, a 3D printer's Mainsail/Fluidd page, or any other homemade dashboard - directly as a widget on your desktop. Always visible, without opening a browser window.
 
-This widget has no screenshot on purpose: it shows **whatever web page you point it at** - a Mainsail or Fluidd page of your 3D printer, a climate cabinet's own dashboard, ... - so what you see is the page of your device, in a frameless window on your desktop.
+![Web Dashboard Widget Screenshot](./screenshots/web_dashboard_widget_screenshot.png)
+
+*(An example with a made-up climate cabinet. You see the page of your own device.)*
 
 ## Features
 
@@ -10,6 +12,7 @@ This widget has no screenshot on purpose: it shows **whatever web page you point
 - Switch between devices with the drop-down at the top of the widget.
 - Click **Reload** to refresh the current page.
 - The widget remembers which device you looked at last, and the size and position of its window.
+- Adjustable text color and background opacity for the bar around the page.
 
 ## Requirements
 
@@ -29,6 +32,10 @@ The packaged program already contains it. If `PyQt6-WebEngine` is not available,
 3. Enter a recognizable name (for example "Climate cabinet") and the local IP address of the device (for example `192.168.1.50`, with or without a port such as `192.168.1.50:80`).
 4. Click **Save**. To delete a device, select it and click **Remove**.
 
+## Moving and resizing
+
+Drag the widget by the edge around the page, or hold **Alt** and drag anywhere on the page. Drag the two small diagonal lines in the bottom-right corner to resize it.
+
 ## Several dashboards visible at the same time
 
 The drop-down lets you switch between devices, but shows only one at a time. Want your climate cabinet and two 3D printers **all at once**, in separate windows?
@@ -36,6 +43,8 @@ The drop-down lets you switch between devices, but shows only one at a time. Wan
 1. Copy `esp32_web_dashboard.py` in your widgets folder (`Documents\Imolia Desktop Customizer Widgets`) and give the copy another file name (for example `printer_ad5x.py`).
 2. Restart the program (or click **Refresh** on the Widgets page). The copy appears as a separate widget, named after its file.
 3. Activate it in Settings and give it its own device (name + IP address).
+
+A copy is not updated with the program: after an update, copy the new `esp32_web_dashboard.py` over it (its settings are kept).
 
 Every copy automatically gets its **own, independent** configuration file (see below), so copies do not affect each other.
 

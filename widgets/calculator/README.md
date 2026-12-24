@@ -8,9 +8,9 @@ A small calculator for your desktop.
 
 - The four basic operations (`+ - * /`), decimals, brackets `( )` and a percent key `%` (which divides the current value by 100)
 - Use the buttons or your keyboard (see below)
-- Customizable colors for the background, the text and the buttons
+- Adjustable text color and background opacity
 - After a result, a digit starts a new calculation and `+ - * /` continues with the result
-- Resizable, with a separate handle for moving it
+- Resizable; the buttons grow along
 - Settings are remembered between sessions
 
 ## Usage
@@ -25,13 +25,13 @@ A small calculator for your desktop.
 | `Backspace` | Delete the last character |
 | `Esc` or `Delete` | Clear (`C`) |
 
-3. Move the widget with the handle in its **bottom-left** corner (the buttons themselves do not move it).
-4. Resize it with the small grey square in the **bottom-right** corner.
+3. Drag the display at the top to move the widget (the buttons themselves do not move it).
+4. Drag the two small diagonal lines in the bottom-right corner to resize it.
 
 ## Customization
 
 1. Click the gear button of the widget.
-2. Use the color buttons to choose the **Background**, **Text** and **Button** colors.
+2. Choose the **text color** and the **background opacity**.
 3. Click **Save**.
 
 ## Configuration

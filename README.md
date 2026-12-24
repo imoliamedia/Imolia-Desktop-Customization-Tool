@@ -13,7 +13,8 @@ A powerful, open-source desktop customization tool for Windows, developed by Imo
 ## Features
 
 - A transparent overlay across all your monitors that holds your widgets; clicks outside the widgets go straight to your desktop
-- One clear settings window: switch widgets on and off, and change how they look, with a light and a dark look that follows Windows
+- One clear settings window: switch widgets on and off, with a light and a dark look that follows Windows
+- Widgets in one matching style, each with its own text color and background opacity
 - **English and Dutch**: the program and its widgets follow the language of Windows, or the one you choose
 - Nine widgets included (see below), and an easy way to write your own; widgets written for older versions (PyQt5) keep working
 - System tray icon: left-click shows/hides everything, right-click opens the menu
@@ -48,11 +49,23 @@ Then right-click the tray icon, choose **Settings** and switch on the widgets yo
 | [Calculator](widgets/calculator/README.md) | `calculator.py` | A small calculator; also works with your keyboard |
 | [To-do list](widgets/modern_todo_widget/README.md) | `modern_todo_widget.py` | A task list that is saved between sessions |
 | [Pomodoro Timer](widgets/Pomodoro%20Productivity%20Timer%20Widget/README.md) | `Pomodoro Productivity Timer.py` | A work/break timer with pause, long breaks and a sound |
-| [Quick Notes](widgets/Quick%20Notes%20Widget/README.md) | `Quick Notes.py` | A sticky note that saves itself |
+| [Quick Notes](widgets/Quick%20Notes%20Widget/README.md) | `Quick Notes.py` | Notes that save themselves |
 | [System Overview](widgets/system_overview_widget/README.md) | `system_overview_widget.py` | Task Manager-style live graphs for CPU, memory, GPU, GPU memory, network and disk, all at once |
 | [Google Calendar](widgets/google_calendar_widget/README.md) | `google_calendar_widget.py` | A calendar and your upcoming events from one or more Google Calendars |
 | [Gmail Inbox](widgets/gmail_inbox_widget/README.md) | `gmail_inbox_widget.py` | Unread mail of several Gmail accounts at once; read, trash and mark mail in the widget |
 | [Web dashboard](widgets/ESP32%20Web%20Dashboard%20Widget/README.md) | `esp32_web_dashboard.py` | The web page of a device on your network (an ESP32 project, a 3D printer's Mainsail/Fluidd page, ...) as a desktop widget |
+
+### What they look like
+
+| [**System overview**](widgets/system_overview_widget/README.md) | [**Gmail inbox**](widgets/gmail_inbox_widget/README.md) | [**Google Calendar**](widgets/google_calendar_widget/README.md) |
+|:---:|:---:|:---:|
+| [![System overview](widgets/system_overview_widget/screenshots/system_overview_widget_screenshot.png)](widgets/system_overview_widget/README.md) | [![Gmail inbox](widgets/gmail_inbox_widget/screenshots/gmail_inbox_widget_screenshot.png)](widgets/gmail_inbox_widget/README.md) | [![Google Calendar](widgets/google_calendar_widget/screenshots/multiple-Google-Calendars.png)](widgets/google_calendar_widget/README.md) |
+| [**Web dashboard**](widgets/ESP32%20Web%20Dashboard%20Widget/README.md) | [**To-do list**](widgets/modern_todo_widget/README.md) | [**Calculator**](widgets/calculator/README.md) |
+| [![Web dashboard](widgets/ESP32%20Web%20Dashboard%20Widget/screenshots/web_dashboard_widget_screenshot.png)](widgets/ESP32%20Web%20Dashboard%20Widget/README.md) | [![To-do list](widgets/modern_todo_widget/screenshots/modern_todo_widget_screenshot.png)](widgets/modern_todo_widget/README.md) | [![Calculator](widgets/calculator/screenshots/calculator_widget_screenshot.png)](widgets/calculator/README.md) |
+| [**Quick notes**](widgets/Quick%20Notes%20Widget/README.md) | [**Pomodoro timer**](widgets/Pomodoro%20Productivity%20Timer%20Widget/README.md) | [**Clock**](widgets/clock_widget/README.md) |
+| [![Quick notes](widgets/Quick%20Notes%20Widget/screenshots/quick_notes_widget_screenshot.png)](widgets/Quick%20Notes%20Widget/README.md) | [![Pomodoro timer](widgets/Pomodoro%20Productivity%20Timer%20Widget/screenshots/pomodoro_widget_screenshot.png)](widgets/Pomodoro%20Productivity%20Timer%20Widget/README.md) | [![Clock](widgets/clock_widget/screenshots/clock_widget_screenshot.png)](widgets/clock_widget/README.md) |
+
+*(The images show made-up demo data. Click one to read more about the widget.)*
 
 More about the widgets folder, adding your own and contributing one: [widgets/README.md](widgets/README.md).
 
@@ -71,7 +84,7 @@ More about the widgets folder, adding your own and contributing one: [widgets/RE
 
 ## Building the Windows executable
 
-The distributable build is produced from `Imolia Desktop Customizer.spec`, the authoritative, version-controlled build recipe (previous builds were made with ad-hoc, undocumented PyInstaller flags, which is why the resulting `.exe` used to behave inconsistently across machines).
+The distributable build is produced from `Imolia Desktop Customizer.spec`.
 
 ```
 pip install -r requirements.txt

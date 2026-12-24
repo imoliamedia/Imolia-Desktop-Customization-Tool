@@ -2,15 +2,15 @@
 
 This widget shows a calendar and the events of one or more Google Calendars (or any other calendar with an iCal address) on your desktop.
 
-![multiple Google Calendars](./screenshots/multiple-Google-Calendars.png)
+![Google Calendar Widget Screenshot](./screenshots/multiple-Google-Calendars.png)
 
 ## Features
 
 - A month calendar with the days that have events marked in the calendar's color
 - A list of upcoming events; click a day to see the events of that day
-- Events from several calendars at once, each in its own color
+- Events from several calendars at once; a colored line shows which calendar an event belongs to
 - Configurable date format and number of events shown
-- Customizable widget colors
+- Adjustable text color and background opacity
 - A **Refresh calendar** button to refresh right now
 
 ## Getting the iCal address of a calendar
@@ -18,7 +18,7 @@ This widget shows a calendar and the events of one or more Google Calendars (or 
 The widget reads a calendar through its private iCal address:
 
 1. Open Google Calendar in your browser and go to the settings of the calendar you want.
-2. Find the section **Integrate calendar** (*Integratie*).
+2. Find the section **Integrate calendar** (*Agenda integreren* in Dutch).
 3. Copy the **Secret address in iCal format**. It ends in `.ics`.
 
 > **Treat this address like a password.** Anyone who has it can read that calendar. It is stored as plain text in the widget's config file (see below). If it leaks, reset the secret address in Google Calendar and enter the new one.
@@ -32,7 +32,7 @@ The widget reads a calendar through its private iCal address:
    - **Refresh every** - 1 to 240 minutes (5 by default)
    - **Appointments in the list** - at most this many (1-50)
    - **Date format** - `dd/mm/yyyy`, `mm/dd/yyyy` or `yyyy-mm-dd`
-   - **Colors** of the widget, the calendar and the list
+   - **Text color** and **Background opacity**
 
 The settings, including your iCal addresses, are stored in `google_calendar_widget_config.json` next to the widget file in your widgets folder.
 

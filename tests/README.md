@@ -26,7 +26,7 @@ The GitHub CI (`.github/workflows/ci.yml`) runs the same command on **Python 3.1
 | `test_logger.py` | The rotating log, and keeping secret calendar addresses out of it |
 | `test_draggable_widget.py` | The bundling of `save_config()` calls |
 | `test_google_calendar_widget.py` | Downloading in a background thread, the cache, failure behavior, time zones, all-day and multi-day events |
-| `test_small_widgets.py` | Calculator, to-do list, Pomodoro timer, notes, clock and web dashboard |
+| `test_small_widgets.py` | Calculator, to-do list, Pomodoro timer, notes, clock and web dashboard, and that every bundled widget uses the shared look |
 | `test_settings_window.py` | The settings window (switches, language, installing) and the readability of both themes |
 | `test_i18n.py` | Every text is translated, no translation is unused, placeholders match |
 | `test_pyqt5_compat.py` | Code written for PyQt5 runs on PyQt6 (in its own process) |

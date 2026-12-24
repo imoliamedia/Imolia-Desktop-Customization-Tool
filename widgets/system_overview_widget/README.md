@@ -35,7 +35,7 @@ The settings are stored in `system_overview_widget_config.json` next to the widg
 
 ## Usage Tips
 
-- Drag the widget to move it; drag the small grey square in the bottom-right corner to resize it
+- Drag the widget to move it; drag the two small diagonal lines in the bottom-right corner to resize it
 - With fewer panels or a wider widget, use more columns; with a tall, narrow widget use 1-2 columns
 - If the last row isn't full, its panels are stretched to fill the width
 - A longer graph history (for example 120-300 points) shows a longer period at a glance

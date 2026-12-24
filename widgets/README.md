@@ -16,6 +16,18 @@ This directory contains the widgets that come with the Imolia Desktop Customizer
 | [Gmail Inbox](gmail_inbox_widget/README.md) | `gmail_inbox_widget.py` | A Google *app password* per Gmail account |
 | [Web dashboard](ESP32%20Web%20Dashboard%20Widget/README.md) | `esp32_web_dashboard.py` | `PyQt6-WebEngine` |
 
+### What they look like
+
+| [**System overview**](system_overview_widget/README.md) | [**Gmail inbox**](gmail_inbox_widget/README.md) | [**Google Calendar**](google_calendar_widget/README.md) |
+|:---:|:---:|:---:|
+| [![System overview](system_overview_widget/screenshots/system_overview_widget_screenshot.png)](system_overview_widget/README.md) | [![Gmail inbox](gmail_inbox_widget/screenshots/gmail_inbox_widget_screenshot.png)](gmail_inbox_widget/README.md) | [![Google Calendar](google_calendar_widget/screenshots/multiple-Google-Calendars.png)](google_calendar_widget/README.md) |
+| [**Web dashboard**](ESP32%20Web%20Dashboard%20Widget/README.md) | [**To-do list**](modern_todo_widget/README.md) | [**Calculator**](calculator/README.md) |
+| [![Web dashboard](ESP32%20Web%20Dashboard%20Widget/screenshots/web_dashboard_widget_screenshot.png)](ESP32%20Web%20Dashboard%20Widget/README.md) | [![To-do list](modern_todo_widget/screenshots/modern_todo_widget_screenshot.png)](modern_todo_widget/README.md) | [![Calculator](calculator/screenshots/calculator_widget_screenshot.png)](calculator/README.md) |
+| [**Quick notes**](Quick%20Notes%20Widget/README.md) | [**Pomodoro timer**](Pomodoro%20Productivity%20Timer%20Widget/README.md) | [**Clock**](clock_widget/README.md) |
+| [![Quick notes](Quick%20Notes%20Widget/screenshots/quick_notes_widget_screenshot.png)](Quick%20Notes%20Widget/README.md) | [![Pomodoro timer](Pomodoro%20Productivity%20Timer%20Widget/screenshots/pomodoro_widget_screenshot.png)](Pomodoro%20Productivity%20Timer%20Widget/README.md) | [![Clock](clock_widget/screenshots/clock_widget_screenshot.png)](clock_widget/README.md) |
+
+*(The images show made-up demo data. Click one to read more about the widget.)*
+
 Dependencies are installed from the Settings window (**Install**) the first time you need them; the packaged program already contains the common ones.
 
 ## Two places, two layouts

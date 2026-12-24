@@ -2,7 +2,7 @@
 
 ## Description
 
-The Quick Notes Widget is a sticky note for your desktop: jot down and read notes without opening a separate application.
+The Quick Notes Widget keeps a note on your desktop: jot down and read notes without opening a separate application.
 
 ![Quick Notes Widget Screenshot](./screenshots/quick_notes_widget_screenshot.png)
 
@@ -11,30 +11,30 @@ The Quick Notes Widget is a sticky note for your desktop: jot down and read note
 - Draggable and resizable widget
 - Real-time text editing
 - Automatic saving: every change you type is saved
-- Customizable appearance (colors, font and font size)
+- Customizable appearance (font, font size, text color and background opacity)
 - Your note and the widget's settings are kept between sessions
 
 ## Usage
 
 1. Right-click the tray icon of the Imolia Desktop Customizer, choose **Settings…** and switch the widget on.
 2. Click in the widget and start typing.
-3. Drag the darker strip at the top to move the note.
-4. Drag the small grey square in its bottom-right corner to resize it.
+3. Drag the title at the top to move the note.
+4. Drag the two small diagonal lines in the bottom-right corner to resize it.
 
 ## Customization
 
 1. Click the gear button of the widget.
 2. In the dialog you can:
-   - Change the background color
-   - Change the text color
    - Choose a different font and font size
+   - Change the text color
+   - Change the background opacity
 3. Click **Save**.
 
 ## Configuration and your data
 
 Everything is stored in one JSON file, `quick_notes_widget_config.json`, next to the widget file in your widgets folder (`Documents\Imolia Desktop Customizer Widgets`). It contains:
 
-- Colors
+- Text color and background opacity
 - Font family and size
 - Widget size and position
 - **The text of your note**

@@ -13,7 +13,8 @@ The Pomodoro Timer Widget is a productivity tool for the Imolia Desktop Customiz
 - **Pause** and **Resume** at any moment
 - Counts the blocks you finished today
 - A sound when a block or break ends (you can switch it off)
-- Adjustable color
+- The time is red while you work, green during a break and blue during a long break
+- Adjustable text color and background opacity
 
 ## Usage
 
@@ -23,7 +24,7 @@ The Pomodoro Timer Widget is a productivity tool for the Imolia Desktop Customiz
 
 ## Configuration
 
-Click the gear button of the widget in the settings window to change the durations, the sound and the color.
+Click the gear button of the widget in the settings window to change the durations, the sound, the text color and the background opacity.
 
 The settings are stored in `pomodoro_timer_config.json` next to the widget file in your widgets folder (`Documents\Imolia Desktop Customizer Widgets`). Delete that file to reset the widget.
 

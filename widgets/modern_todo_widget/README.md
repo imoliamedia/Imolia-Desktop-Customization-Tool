@@ -10,7 +10,8 @@ The to-do list widget is a sleek, user-friendly task list for your desktop.
 - Tick finished tasks
 - Drag tasks to change their order
 - Your tasks are saved between sessions
-- Customizable color scheme
+- Shows how many tasks are still open
+- Adjustable text color and background opacity
 - Resizable widget
 
 ## Usage Tips
@@ -19,19 +20,16 @@ The to-do list widget is a sleek, user-friendly task list for your desktop.
 - Tick the box of a task when it is done
 - Double-click a task to change its text
 - Select a task and click **Remove** to delete it, or click **Remove finished** to delete everything that is ticked
-- Drag the widget to move it around your desktop
-- Drag the small grey square in its bottom-right corner to resize it
+- Drag the widget by its title or an edge to move it around your desktop
+- Drag the two small diagonal lines in the bottom-right corner to resize it
 
 ## Configuration
 
 1. Right-click the tray icon of the Imolia Desktop Customizer and choose **Settings…**.
 2. Switch the widget on.
 3. Click its gear button. You can change:
-   - Background color
    - Text color
-   - Button color
-   - Item background color
-   - Item text color
+   - Background opacity
 
 ## Where your data is stored
 

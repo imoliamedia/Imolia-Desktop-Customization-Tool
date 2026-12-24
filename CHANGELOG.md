@@ -21,12 +21,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bundled widgets are updated automatically when a new version of the program
   starts. Files you edited yourself are never overwritten.
 - **Restore** in the settings window brings back bundled widgets you deleted.
+- Screenshots of every widget in the documentation.
 
 ### Changed
 - **The program now uses Qt 6** (PyQt6) instead of Qt 5, which no longer gets
   updates. Widgets written for PyQt5 keep working.
 - Running from source needs Python 3.10 or newer.
 - Updated the calendar libraries, PyInstaller and the bundled Python (3.13.17).
+- **All widgets share one look**: a dark panel with rounded corners. Each has a text
+  color and a background opacity to choose; the separate colors for buttons, lists
+  and borders are gone. The clock can still be shown without a background.
+- Google Calendar shows the color of a calendar as a line in front of an event, and
+  the to-do list shows how many tasks are open.
+- The calculator moves by its display; the separate handle is gone.
 - All settings dialogs have the same look, and **Cancel** really cancels.
 - Updated `requests`, `urllib3` and `certifi`; the old versions had known
   vulnerabilities. A widget that asks for an exact version also accepts a newer
@@ -43,7 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - To-do list: changing the text of a task was not saved.
 - Google Calendar: the refresh interval you set was limited to 5 minutes.
 - Web dashboard: saving the settings switched back to the first device.
-- Memory use grew by about 400 MB per hour while the ESP32 Web Dashboard widget
+- Memory use grew by about 400 MB per hour while the Web dashboard widget
   was active, because every repaint of the overlay went through the video driver.
 - Google Calendar: events are shown in local time instead of UTC, today's
   all-day events are listed, a day with both all-day and timed events no longer

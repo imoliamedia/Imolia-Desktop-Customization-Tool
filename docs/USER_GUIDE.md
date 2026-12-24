@@ -87,7 +87,8 @@ Use the switch on the **Widgets** page.
 ### Using widgets
 
 - Drag a widget anywhere to move it.
-- Drag the small grey square in its bottom-right corner to resize it. (The calculator also has a move handle in its bottom-left corner.)
+- Drag the two small diagonal lines in the bottom-right corner to resize it.
+- Some widgets have parts that react to the mouse themselves, such as buttons, a list or a web page. Drag those widgets by an empty edge or by their title.
 - Positions and sizes are remembered. They are also kept on screen: a position saved on a larger or other monitor is pulled back into view at the next start.
 - What each widget does is described in its own README, see the [list of bundled widgets](../widgets/README.md#bundled-widgets).
 
@@ -95,6 +96,8 @@ Use the switch on the **Widgets** page.
 
 1. Click the gear button of the widget (it is there when the widget is switched on).
 2. Change what you want and click **Save**. With **Cancel** nothing changes.
+
+All bundled widgets share one look. For each widget you can choose the **text color** and the **background opacity** (lower lets more of your desktop show through).
 
 ### Adding your own widgets
 
@@ -118,7 +121,7 @@ Switch it off, then delete its `.py` file from the widgets folder. Its settings 
 | Log file | `%APPDATA%\Imolia Desktop Customizer\logs\app.log` (the log rotates: `app.log` plus up to three older files of 2 MB each) |
 | Installed widget dependencies | `%APPDATA%\Imolia Desktop Customizer\packages` (plus `pip_cache` and `packages_status.json` next to it) |
 | The widgets themselves | `Documents\Imolia Desktop Customizer Widgets` |
-| Each widget's settings | In the same folder, next to the widget: `<widget filename>_config.json` (some widgets keep extra data, such as the To-Do list in `modern_todo_widget_tasks.json`) |
+| Each widget's settings | In the same folder, next to the widget: `<widget filename>_config.json` (some widgets keep extra data, such as the to-do list in `modern_todo_widget_tasks.json`) |
 
 The program does not store anything in the folder it is installed in. Paste `%APPDATA%\Imolia Desktop Customizer` into the Explorer address bar to open the first folder.
 
@@ -134,6 +137,8 @@ Starting automatically with Windows is not built in (it was removed in version 1
 
 **From 1.x to 2.0:** the widgets *System Monitor* and *LLM Chat* no longer come with the program. If you have them, they stay in your widgets folder and keep working (LLM Chat needs the package `openai`, which you can install with the **Install** button). Delete their files if you do not use them. Widgets you wrote yourself for PyQt5 keep working too.
 
+The bundled widgets have one shared look in 2.0. Colors you had chosen for the calculator, to-do list, Pomodoro timer, notes and calendar are no longer used; your notes, tasks and calendars (with the color of each calendar) are kept. The clock keeps its color and font, and gets a background that you can switch off by setting its opacity to *none*. A copy you made of a widget under another name keeps its old look; to renew it, copy the new file over it.
+
 When you update from 1.2.0 or older, bundled widgets you had deleted come back once; delete them again and they stay away.
 
 ## 10. Privacy and security
@@ -146,7 +151,7 @@ The program itself does not collect or send any data. Its only internet use is i
 |---|---|
 | Gmail Inbox | `imap.gmail.com` (your mail, read directly; nothing goes anywhere else) |
 | Google Calendar | the iCal URLs you enter |
-| ESP32 Web Dashboard | the devices on your own network that you add |
+| Web dashboard | the devices on your own network that you add |
 | System Overview | nothing (it only reads your own PC, using `nvidia-smi` for the GPU) |
 
 **Secrets:** the Gmail app passwords are stored **encrypted with Windows DPAPI**, which ties them to your Windows user on this PC (a copied config file does not work elsewhere). Other settings, **including the secret iCal addresses of your calendars**, are stored as plain text in the `_config.json` files. Treat those addresses like passwords and do not share your widgets folder.

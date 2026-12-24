@@ -34,7 +34,7 @@ Write commit messages with a short summary line in the imperative ("Fix ...", "A
 - Use meaningful variable and function names.
 - Comment where it helps, especially to explain *why* something is done. Comments may be in English or Dutch (the existing code has both); new documentation is in English.
 - Write code that runs on **Python 3.10**: CI runs it there.
-- The program's interface is partly Dutch. Keep the language consistent within a window or dialog.
+- The program is available in English and Dutch. Write visible texts in English inside `tr()` (or `t()` in a widget) and add the Dutch translation; a test fails when one is missing. See [Languages](docs/WIDGET_DEVELOPMENT.md#languages).
 - Do not block the UI thread with slow work, and never write secrets or user content to the log (see the [Widget Development Guide](docs/WIDGET_DEVELOPMENT.md)).
 
 ## Tests
