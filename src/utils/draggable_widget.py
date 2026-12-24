@@ -17,11 +17,12 @@ import functools
 import logging
 import sys
 
-from PyQt6.QtCore import Qt, QPoint, QThread, QTimer
-from PyQt6.QtGui import QBrush, QColor, QPainter
+from PyQt6.QtCore import QPoint, QRectF, Qt, QThread, QTimer
+from PyQt6.QtGui import QColor, QPainter, QPen
 from PyQt6.QtWidgets import (QApplication, QColorDialog, QDialog, QFormLayout, QGroupBox, QHBoxLayout,
                              QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
+from src.config import resource_path
 from src.gui.theme import ColorButton, px, style_window
 from src.utils.i18n import pick, tr
 
@@ -29,6 +30,72 @@ logger = logging.getLogger('DesktopCustomizer.DraggableWidget')
 
 # Zo lang moet het stil zijn voordat een gewijzigde configuratie echt naar schijf gaat.
 SAVE_DELAY_MS = 400
+
+# Het uiterlijk dat alle meegeleverde widgets delen: een donker paneel met afgeronde hoeken.
+PANEL_COLOR = '#14161c'
+PANEL_RADIUS = 12
+ACCENT_COLOR = '#4aa3ff'
+
+
+def draw_panel(painter, rect, opacity=100):
+    """Teken de achtergrond van een widget; opacity is de dekking in procent."""
+    color = QColor(PANEL_COLOR)
+    color.setAlphaF(max(0, min(100, opacity)) / 100)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(color)
+    painter.drawRoundedRect(QRectF(rect), PANEL_RADIUS, PANEL_RADIUS)
+
+
+def panel_stylesheet(text_color='#ffffff'):
+    """Stijl voor knoppen, velden en lijsten op zo'n paneel."""
+    color = QColor(text_color)
+    text = f'rgb({color.red()}, {color.green()}, {color.blue()})'
+    dim = f'rgba({color.red()}, {color.green()}, {color.blue()}, 150)'
+    images = resource_path('ui').replace('\\', '/')
+    return f"""
+        QLabel, QCheckBox {{ color: {text}; background: transparent; font: 13px 'Segoe UI'; }}
+        QLabel#title {{ font-size: 15px; font-weight: bold; }}
+        QLabel#dim {{ color: {dim}; font-size: 12px; }}
+        QPushButton {{
+            color: {text}; background-color: rgba(255, 255, 255, 25); border: none; border-radius: 6px;
+            padding: 6px 10px; font: 13px 'Segoe UI';
+        }}
+        QPushButton:hover {{ background-color: rgba(255, 255, 255, 45); }}
+        QPushButton:pressed {{ background-color: rgba(255, 255, 255, 65); }}
+        QPushButton:disabled {{ color: rgba(255, 255, 255, 70); background-color: rgba(255, 255, 255, 12); }}
+        QPushButton#accent {{ color: #0b1220; background-color: {ACCENT_COLOR}; font-weight: bold; }}
+        QPushButton#accent:hover {{ background-color: #74b8ff; }}
+        QLineEdit, QTextEdit, QComboBox, QListWidget {{
+            color: {text}; background-color: rgba(255, 255, 255, 16); border: none; border-radius: 8px;
+            selection-color: #0b1220; selection-background-color: {ACCENT_COLOR}; font: 13px 'Segoe UI';
+        }}
+        QLineEdit, QComboBox {{ padding: 6px 8px; }}
+        QComboBox::drop-down {{ border: none; width: 24px; }}
+        QComboBox::down-arrow {{ image: url("{images}/chevron-down.svg"); width: 14px; height: 14px; }}
+        QComboBox QAbstractItemView, QMenu {{
+            color: #ffffff; background-color: #262a33; border: 1px solid #3a3f4b;
+            selection-color: #0b1220; selection-background-color: {ACCENT_COLOR};
+        }}
+        QMenu::item:selected {{ color: #0b1220; background-color: {ACCENT_COLOR}; }}
+        QListWidget {{ padding: 4px; outline: none; }}
+        QListWidget::item {{ padding: 5px; border-radius: 6px; }}
+        QListWidget::item:hover {{ background-color: rgba(255, 255, 255, 12); }}
+        QListWidget::item:selected {{ color: {text}; background-color: rgba(255, 255, 255, 28); }}
+        QListWidget::indicator {{
+            width: 14px; height: 14px; border: 1px solid rgba(255, 255, 255, 110); border-radius: 4px;
+        }}
+        QListWidget::indicator:checked {{
+            background-color: {ACCENT_COLOR}; border-color: {ACCENT_COLOR}; image: url("{images}/check.svg");
+        }}
+        QScrollBar:vertical {{ background: transparent; width: 8px; margin: 0; }}
+        QScrollBar::handle:vertical {{ background: rgba(255, 255, 255, 60); border-radius: 4px; min-height: 24px; }}
+        QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{
+            background: none; height: 0;
+        }}
+        QMessageBox {{ background-color: {PANEL_COLOR}; }}
+        QToolTip {{ color: #ffffff; background-color: #262a33; border: 1px solid #3a3f4b; }}
+    """
 
 
 def _debounced(original):
@@ -155,14 +222,13 @@ class DraggableWidget(QWidget):
     def paintEvent(self, event):
         super().paintEvent(event)
         painter = QPainter(self)
-        
-        # Teken alleen de resize handle
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QBrush(QColor(200, 200, 200, 128)))  # Semi-transparante grijze kleur
-        painter.drawRect(self.width() - self.resize_handle_size, 
-                         self.height() - self.resize_handle_size,
-                         self.resize_handle_size,
-                         self.resize_handle_size)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        right, bottom, size = self.width(), self.height(), self.resize_handle_size
+        # Bijna onzichtbaar vlak: op volledig doorzichtige punten laat Windows klikken door.
+        painter.fillRect(right - size, bottom - size, size, size, QColor(255, 255, 255, 2))
+        painter.setPen(QPen(QColor(200, 200, 200, 150), 1.4))
+        for offset in (4, 8):
+            painter.drawLine(right - 3 - offset, bottom - 3, right - 3, bottom - 3 - offset)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -177,6 +243,28 @@ class DraggableWidget(QWidget):
 
     def openSettings(self):
         WidgetSettingsDialog(self).exec()
+
+
+class PanelWidget(DraggableWidget):
+    """Widget in de gedeelde stijl, met een instelbare tekstkleur en dekking van de achtergrond."""
+
+    def text_color(self):
+        return self.config.get('panel_text_color', '#ffffff')
+
+    def updateStyle(self):
+        self.setStyleSheet(panel_stylesheet(self.text_color()))
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        draw_panel(painter, self.rect(), self.config.get('bg_opacity', 100))
+        painter.end()
+        super().paintEvent(event)
+
+    def updateConfig(self, new_config):
+        self.config.update(new_config)
+        self.updateStyle()
+        self.save_config()
 
 
 def display_name(widget):
@@ -262,3 +350,27 @@ class WidgetSettingsDialog(QDialog):
         if hasattr(self, 'update_interval'):
             config['update_interval'] = self.update_interval.value()
         return config
+
+
+class PanelSettingsDialog(WidgetSettingsDialog):
+    """Instellingenvenster voor een PanelWidget, met het blok Uiterlijk al ingevuld."""
+
+    def add_behavior_section(self, layout):
+        pass
+
+    def add_custom_section(self, layout):
+        self.add_appearance_section(layout)
+
+    def add_appearance_section(self, layout):
+        form = self.form_section(layout, tr('Appearance'))
+        self.text_color_button = ColorButton(self.widget.text_color())
+        form.addRow(tr('Text color:'), self.text_color_button)
+        self.bg_opacity = QSpinBox()
+        self.bg_opacity.setRange(10, 100)
+        self.bg_opacity.setSuffix(' %')
+        self.bg_opacity.setValue(int(self.widget.config.get('bg_opacity', 100)))
+        form.addRow(tr('Background opacity:'), self.bg_opacity)
+        return form
+
+    def get_config(self):
+        return {'panel_text_color': self.text_color_button.color(), 'bg_opacity': self.bg_opacity.value()}

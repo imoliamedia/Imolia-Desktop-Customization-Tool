@@ -48,7 +48,7 @@ except ImportError as e:
     # geïnstalleerd is (bv. in een gepackagede executable).
     logger.error(f"PyQt6.QtWebEngineWidgets kon niet geladen worden: {e}")
 
-from src.utils.draggable_widget import DraggableWidget, WidgetSettingsDialog
+from src.utils.draggable_widget import PanelSettingsDialog, PanelWidget
 from src.utils.i18n import translator
 
 WIDGET_NAME = {'en': 'Web dashboard', 'nl': 'Webdashboard'}
@@ -80,7 +80,7 @@ t = translator(nl={
 CONFIG_FILENAME = os.path.splitext(os.path.basename(__file__))[0] + '_config.json'
 
 
-class ESP32WebDashboardWidget(DraggableWidget):
+class ESP32WebDashboardWidget(PanelWidget):
     def __init__(self):
         super().__init__()
         self.config = self.load_config()
@@ -133,6 +133,8 @@ class ESP32WebDashboardWidget(DraggableWidget):
     def initUI(self):
         # Maak layout
         layout = QVBoxLayout()
+        layout.setContentsMargins(12, 10, 12, 14)
+        layout.setSpacing(8)
 
         # Controls layout bovenaan
         controls_layout = QHBoxLayout()
@@ -142,7 +144,7 @@ class ESP32WebDashboardWidget(DraggableWidget):
         self.update_system_selector()
         self.system_selector.currentIndexChanged.connect(self.change_system)
         controls_layout.addWidget(QLabel(t('Device:')))
-        controls_layout.addWidget(self.system_selector)
+        controls_layout.addWidget(self.system_selector, 1)
 
         # Reload button
         reload_button = QPushButton(t('Reload'))
@@ -167,8 +169,9 @@ class ESP32WebDashboardWidget(DraggableWidget):
             # Fallback als WebEngine niet beschikbaar is
             self.web_view = QLabel(t('The web view is not available: PyQt6-WebEngine is missing.'))
             self.web_view.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.web_view.setStyleSheet("background-color: #f0f0f0; padding: 20px; font-size: 14px;")
             layout.addWidget(self.web_view)
+
+        self.updateStyle()
 
         # Laad de huidige pagina
         self.load_current_system()
@@ -236,7 +239,7 @@ class ESP32WebDashboardWidget(DraggableWidget):
             # Toon een bericht als er geen systemen zijn geconfigureerd
             if HAS_WEBENGINE:
                 self.web_view.setHtml(
-                    '<body style="font-family: Segoe UI, sans-serif; margin: 2em">'
+                    '<body style="font-family: Segoe UI, sans-serif; margin: 2em; color: #fff; background: #1f222a">'
                     f"<h2>{t('No devices yet')}</h2>"
                     f"<p>{t('Add one in the settings of this widget (name and local IP address).')}</p></body>")
             return
@@ -282,18 +285,17 @@ class ESP32WebDashboardWidget(DraggableWidget):
 
     def updateConfig(self, new_config):
         """Werk configuratie bij"""
-        self.config.update(new_config)
+        super().updateConfig(new_config)
         self.systems = self.config.get('systems', [])
         self.update_system_selector()
         self.load_current_system()
-        self.save_config()
 
     def openSettings(self):
         """Open instellingen dialoog"""
         ESP32WebDashboardSettingsDialog(self).exec()
 
 
-class ESP32WebDashboardSettingsDialog(WidgetSettingsDialog):
+class ESP32WebDashboardSettingsDialog(PanelSettingsDialog):
     def add_behavior_section(self, layout):
         pass  # de webpagina ververst zichzelf
 
@@ -329,6 +331,7 @@ class ESP32WebDashboardSettingsDialog(WidgetSettingsDialog):
         self.system_ip.textEdited.connect(self._ip_edited)
         self.systems_list.currentIndexChanged.connect(self._show_system)
         self._fill_list(min(self.widget.config.get('current_system', 0), len(self.systems) - 1))
+        self.add_appearance_section(layout)
 
     def _fill_list(self, index):
         self.systems_list.blockSignals(True)
@@ -371,7 +374,7 @@ class ESP32WebDashboardSettingsDialog(WidgetSettingsDialog):
         current = self.widget.config.get('current_system', 0)
         shown = self.widget.systems[current]['ip'] if current < len(self.widget.systems) else None
         index = next((i for i, s in enumerate(systems) if s['ip'] == shown), 0)
-        return {'systems': systems, 'current_system': index}
+        return {**super().get_config(), 'systems': systems, 'current_system': index}
 
 
 # De Widget-klasse moet deze naam hebben voor de loader

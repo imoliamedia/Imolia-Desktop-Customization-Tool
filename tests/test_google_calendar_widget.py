@@ -45,9 +45,6 @@ def _response(text, status=200):
 def _config():
     return {
         'ical_urls': [URL], 'colors': {}, 'update_interval': 3600000, 'num_events': 5,
-        'widget_bg_color': '#FFFFFF', 'widget_text_color': '#000000', 'calendar_bg_color': '#F0F0F0',
-        'calendar_text_color': '#000000', 'selected_date_color': '#3498DB',
-        'event_list_bg_color': '#FFFFFF', 'event_list_text_color': '#000000',
         'date_format': 'dd/mm/yyyy', 'size': (400, 600), 'position': (100, 100),
     }
 

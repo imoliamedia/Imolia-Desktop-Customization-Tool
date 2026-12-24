@@ -1,4 +1,5 @@
 """Rekenmachine, takenlijst, Pomodoro, notities, klok en webdashboard."""
+import glob
 import importlib.util
 import json
 import os
@@ -90,11 +91,11 @@ class TestCalculator(WidgetCase):
 
     def test_cancelling_the_settings_changes_nothing(self):
         dialog = self.module.CalculatorSettingsDialog(self.widget)
-        dialog.color_buttons['text_color'].set_color('#123456')
+        dialog.text_color_button.set_color('#123456')
         dialog.reject()
-        self.assertNotEqual(self.widget.config['text_color'], '#123456')
+        self.assertNotEqual(self.widget.config['panel_text_color'], '#123456')
         dialog.save_settings()
-        self.assertEqual(self.widget.config['text_color'], '#123456')
+        self.assertEqual(self.widget.config['panel_text_color'], '#123456')
         dialog.deleteLater()
 
 
@@ -233,7 +234,26 @@ class TestWebDashboard(WidgetCase):
     def test_removing_everything(self):
         for _ in range(4):
             self.dialog.delete_system()
-        self.assertEqual(self.dialog.get_config(), {'systems': [], 'current_system': 0})
+        config = self.dialog.get_config()
+        self.assertEqual((config['systems'], config['current_system']), ([], 0))
+
+
+class TestSharedLook(unittest.TestCase):
+    def test_every_bundled_widget_draws_the_shared_panel(self):
+        for path in glob.glob(os.path.join(WIDGETS, '*', '*.py')):
+            with self.subTest(os.path.basename(path)), open(path, encoding='utf-8') as f:
+                source = f.read()
+                self.assertTrue('(PanelWidget)' in source or 'draw_panel(' in source)
+
+    def test_colors_of_older_versions_do_not_break_the_look(self):
+        """Oude kleuren blijven in het bestand staan (voor wie teruggaat), maar tellen niet meer."""
+        case = TestQuickNotes('test_text_is_kept')
+        case.setUp()
+        self.addCleanup(case.doCleanups)
+        case.write('quick_notes_widget_config.json', {'color': '#aa0000', 'bg_color': '#FFFFA5', 'content': 'x'})
+        widget = case.open()
+        self.assertEqual(widget.text_color(), '#ffffff')
+        self.assertEqual((widget.config['bg_color'], widget.notes_edit.toPlainText()), ('#FFFFA5', 'x'))
 
 
 if __name__ == '__main__':

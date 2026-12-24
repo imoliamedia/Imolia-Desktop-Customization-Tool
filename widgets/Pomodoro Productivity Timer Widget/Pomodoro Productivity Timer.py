@@ -28,7 +28,7 @@ import time
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (QApplication, QCheckBox, QHBoxLayout, QLabel, QPushButton, QSpinBox, QVBoxLayout)
 
-from src.utils.draggable_widget import ColorButton, DraggableWidget, WidgetSettingsDialog
+from src.utils.draggable_widget import PanelSettingsDialog, PanelWidget
 from src.utils.i18n import translator
 
 WIDGET_NAME = {'en': 'Pomodoro timer', 'nl': 'Pomodoro-timer'}
@@ -55,7 +55,6 @@ t = translator(nl={
     ' blocks': ' blokken',
     'Other': 'Overig',
     'Play a sound when a block ends': 'Geluid afspelen als een blok voorbij is',
-    'Color:': 'Kleur:',
 })
 
 logger = logging.getLogger('DesktopCustomizer.PomodoroWidget')
@@ -66,11 +65,13 @@ DEFAULT_CONFIG = {
     'long_break_duration': 15,
     'blocks_before_long_break': 4,
     'sound': True,
-    'color': '#FF6347',
+    'panel_text_color': '#ffffff',
+    'bg_opacity': 100,
     'size': (250, 170),
     'position': (100, 100),
 }
 WORK, BREAK, LONG_BREAK = 'Work', 'Break', 'Long break'
+PHASE_COLORS = {WORK: '#ff6b57', BREAK: '#3ddc84', LONG_BREAK: '#4aa3ff'}
 _DURATION_KEYS = {WORK: 'work_duration', BREAK: 'break_duration', LONG_BREAK: 'long_break_duration'}
 
 
@@ -78,7 +79,7 @@ def _path(filename):
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), filename)
 
 
-class PomodoroTimer(DraggableWidget):
+class PomodoroTimer(PanelWidget):
     def __init__(self):
         super().__init__()
         self.phase = None           # None = gestopt
@@ -109,23 +110,23 @@ class PomodoroTimer(DraggableWidget):
             logger.error(f"Kon de instellingen niet opslaan: {e}")
 
     def initUI(self):
-        # Eén geheel in plaats van losse blokjes: teken de achtergrond uit updateStyle().
-        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, False)
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 10, 12, 14)
+        layout.setSpacing(4)
         self.timer_label = QLabel()
         self.timer_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.timer_label.setStyleSheet('font-size: 36px; font-weight: bold;')
         layout.addWidget(self.timer_label)
         self.status_label = QLabel()
         self.status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.status_label)
         self.count_label = QLabel()
+        self.count_label.setObjectName('dim')
         self.count_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.count_label)
 
         buttons = QHBoxLayout()
         self.start_button = QPushButton()
+        self.start_button.setObjectName('accent')
         self.start_button.clicked.connect(self.start_or_pause)
         buttons.addWidget(self.start_button)
         self.stop_button = QPushButton(t('Stop'))
@@ -138,30 +139,6 @@ class PomodoroTimer(DraggableWidget):
         self.move(*self.config['position'])
         self.updateStyle()
         self.update_display()
-
-    def updateStyle(self):
-        color = self.config['color']
-        self.setStyleSheet(f"""
-            QWidget {{
-                background-color: {color};
-                color: white;
-                border-radius: 10px;
-            }}
-            QPushButton {{
-                background-color: white;
-                color: {color};
-                border: none;
-                padding: 5px 10px;
-                border-radius: 5px;
-            }}
-            QPushButton:hover {{
-                background-color: #f0f0f0;
-            }}
-            QPushButton:disabled {{
-                background-color: #cccccc;
-                color: #666666;
-            }}
-        """)
 
     def _begin(self, phase):
         self.phase = phase
@@ -221,16 +198,17 @@ class PomodoroTimer(DraggableWidget):
             status, action = t('{phase} (paused)', phase=t(self.phase)), t('Resume')
         else:
             status, action = t(self.phase), t('Pause')
+        # De tijd krijgt de kleur van het blok: rood is werken, groen en blauw zijn pauze.
+        color = PHASE_COLORS.get(self.phase, self.text_color())
+        self.timer_label.setStyleSheet(f'color: {color}; font-size: 36px; font-weight: bold;')
         self.status_label.setText(status)
         self.start_button.setText(action)
         self.stop_button.setEnabled(self.phase is not None)
         self.count_label.setText(t('Finished today: {count}', count=self.blocks_done))
 
     def updateConfig(self, new_config):
-        self.config.update(new_config)
-        self.updateStyle()
+        super().updateConfig(new_config)
         self.update_display()
-        self.save_config()
 
     def openSettings(self):
         PomodoroSettingsDialog(self).exec()
@@ -246,7 +224,7 @@ class PomodoroTimer(DraggableWidget):
         self.save_config()
 
 
-class PomodoroSettingsDialog(WidgetSettingsDialog):
+class PomodoroSettingsDialog(PanelSettingsDialog):
     def add_behavior_section(self, layout):
         config = self.widget.config
         form = self.form_section(layout, t('Duration'))
@@ -268,12 +246,11 @@ class PomodoroSettingsDialog(WidgetSettingsDialog):
         self.sound_check = QCheckBox(t('Play a sound when a block ends'))
         self.sound_check.setChecked(bool(self.widget.config['sound']))
         form.addRow(self.sound_check)
-        self.color_button = ColorButton(self.widget.config['color'])
-        form.addRow(t('Color:'), self.color_button)
+        self.add_appearance_section(layout)
 
     def get_config(self):
-        config = {key: spin.value() for key, spin in self.spins.items()}
-        config.update(sound=self.sound_check.isChecked(), color=self.color_button.color())
+        config = super().get_config()
+        config.update({key: spin.value() for key, spin in self.spins.items()}, sound=self.sound_check.isChecked())
         return config
 
 

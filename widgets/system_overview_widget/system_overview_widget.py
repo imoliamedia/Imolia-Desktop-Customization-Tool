@@ -42,7 +42,7 @@ from PyQt6.QtCore import Qt, QObject, QPointF, QRectF, pyqtSignal
 from PyQt6.QtGui import (QBrush, QColor, QFont, QFontMetrics, QLinearGradient,
                          QPainter, QPainterPath, QPen)
 from PyQt6.QtWidgets import QCheckBox, QDoubleSpinBox, QSpinBox
-from src.utils.draggable_widget import ColorButton, DraggableWidget, WidgetSettingsDialog
+from src.utils.draggable_widget import ColorButton, DraggableWidget, WidgetSettingsDialog, draw_panel
 from src.utils.i18n import translator
 
 WIDGET_NAME = {'en': 'System overview', 'nl': 'Systeemoverzicht'}
@@ -106,7 +106,7 @@ DEFAULT_CONFIG = {
     'update_interval': 1.0,      # seconden
     'history_points': 60,        # aantal meetpunten in de grafieken
     'columns': 3,
-    'bg_opacity': 60,            # procent
+    'bg_opacity': 100,            # procent
     'size': (640, 340),
     'position': (100, 100),
     'show_cpu': True,
@@ -571,10 +571,7 @@ class SystemOverviewWidget(DraggableWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        alpha = int(max(10, min(100, self.config.get('bg_opacity', 60))) / 100 * 255)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(14, 16, 22, alpha))
-        painter.drawRoundedRect(QRectF(self.rect()), 12, 12)
+        draw_panel(painter, self.rect(), self.config.get('bg_opacity', 100))
 
         keys = self._enabled_panels()
         area = QRectF(self.rect()).adjusted(10, 10, -10, -10)
@@ -732,7 +729,7 @@ class SystemOverviewSettingsDialog(WidgetSettingsDialog):
         self.bg_opacity = QSpinBox()
         self.bg_opacity.setRange(10, 100)
         self.bg_opacity.setSuffix(' %')
-        self.bg_opacity.setValue(int(config.get('bg_opacity', 60)))
+        self.bg_opacity.setValue(int(config.get('bg_opacity', 100)))
         form.addRow(t('Background opacity:'), self.bg_opacity)
 
         self.color_button = ColorButton(config.get('color', '#ffffff'))

@@ -26,11 +26,10 @@ import logging
 import operator
 import os
 
-from PyQt6.QtCore import QPoint, Qt
-from PyQt6.QtGui import QColor, QPainter, QPolygon
-from PyQt6.QtWidgets import QGridLayout, QLineEdit, QPushButton, QVBoxLayout, QWidget
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QGridLayout, QLineEdit, QPushButton, QSizePolicy, QVBoxLayout
 
-from src.utils.draggable_widget import ColorButton, DraggableWidget, WidgetSettingsDialog
+from src.utils.draggable_widget import PanelSettingsDialog, PanelWidget
 from src.utils.i18n import translator
 
 WIDGET_NAME = {'en': 'Calculator', 'nl': 'Rekenmachine'}
@@ -40,19 +39,14 @@ WIDGET_ICON = '🧮'
 
 t = translator(nl={
     'Error': 'Fout',
-    'Colors': 'Kleuren',
-    'Background:': 'Achtergrond:',
-    'Text:': 'Tekst:',
-    'Buttons:': 'Knoppen:',
 })
 
 logger = logging.getLogger('DesktopCustomizer.CalculatorWidget')
 
 DEFAULT_CONFIG = {
-    'background_color': '#2C3E50',
-    'text_color': '#ECF0F1',
-    'button_color': '#34495E',
-    'size': (300, 450),
+    'panel_text_color': '#ffffff',
+    'bg_opacity': 100,
+    'size': (260, 360),
     'position': (100, 100),
 }
 OPERATORS = '+-*/'
@@ -87,23 +81,9 @@ def format_result(number):
     return str(number)
 
 
-class MoveHandle(QWidget):
-    def __init__(self, parent):
-        super().__init__(parent)
-        self.setFixedSize(20, 20)
-        self.setCursor(Qt.CursorShape.SizeAllCursor)
-
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setBrush(QColor(100, 100, 100))
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.drawPolygon(QPolygon([QPoint(0, 20), QPoint(20, 20), QPoint(0, 0)]))
-
-
-class CalculatorWidget(DraggableWidget):
+class CalculatorWidget(PanelWidget):
     def __init__(self):
         super().__init__()
-        self.move_handle = MoveHandle(self)
         self._finished = False  # het scherm toont een uitkomst of een fout
         self.initUI()
 
@@ -126,60 +106,43 @@ class CalculatorWidget(DraggableWidget):
             logger.error(f"Kon de instellingen niet opslaan: {e}")
 
     def initUI(self):
-        # Eén geheel in plaats van losse blokjes: teken de achtergrond uit updateStyle().
-        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, False)
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 12, 12, 14)
+        layout.setSpacing(10)
 
         self.display = QLineEdit()
         self.display.setAlignment(Qt.AlignmentFlag.AlignRight)
         self.display.setReadOnly(True)
         self.display.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # toetsen gaan naar de widget zelf
+        # Klikken gaan naar de widget: aan het scherm kun je hem dus verslepen.
+        self.display.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         layout.addWidget(self.display)
 
         grid = QGridLayout()
+        grid.setSpacing(6)
         for index, key in enumerate(('C', '(', ')', '/', '7', '8', '9', '*', '4', '5', '6', '-',
                                      '1', '2', '3', '+', '0', '.', '%', '=')):
             button = QPushButton({'*': '×', '/': '÷'}.get(key, key))
             button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+            if key == '=':
+                button.setObjectName('accent')
             button.clicked.connect(lambda _, k=key: self.process_input(k))
             grid.addWidget(button, index // 4, index % 4)
-        layout.addLayout(grid)
+        layout.addLayout(grid, 1)
 
-        self.setMinimumSize(200, 300)
+        self.setMinimumSize(200, 260)
         self.resize(*self.config['size'])
         self.move(*self.config['position'])
         self.updateStyle()
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
     def updateStyle(self):
-        background = self.config['background_color']
-        button = self.config['button_color']
-        self.setStyleSheet(f"""
-            QWidget {{
-                background-color: {background};
-                color: {self.config['text_color']};
-                font-size: 18px;
-            }}
-            QPushButton {{
-                background-color: {button};
-                border: none;
-                padding: 15px;
-            }}
-            QPushButton:hover {{
-                background-color: {self.lighten_color(button)};
-            }}
-            QLineEdit {{
-                border: none;
-                padding: 10px;
-                font-size: 24px;
-            }}
+        super().updateStyle()
+        self.setStyleSheet(self.styleSheet() + """
+            QPushButton { font-size: 16px; padding: 4px; }
+            QLineEdit { font-size: 26px; padding: 8px; }
         """)
-
-    @staticmethod
-    def lighten_color(color):
-        h, s, l, _ = QColor(color).getHsl()
-        return QColor.fromHsl(max(h, 0), s, min(l + 20, 255), 255).name()
 
     def process_input(self, key):
         current = self.display.text()
@@ -225,17 +188,11 @@ class CalculatorWidget(DraggableWidget):
         self.setFocus()
         super().mousePressEvent(event)
 
-    def updateConfig(self, new_config):
-        self.config.update(new_config)
-        self.updateStyle()
-        self.save_config()
-
     def openSettings(self):
         CalculatorSettingsDialog(self).exec()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self.move_handle.move(0, self.height() - 20)
         self.config['size'] = (self.width(), self.height())
         self.save_config()
 
@@ -245,20 +202,8 @@ class CalculatorWidget(DraggableWidget):
         self.save_config()
 
 
-class CalculatorSettingsDialog(WidgetSettingsDialog):
-    def add_behavior_section(self, layout):
-        pass  # er valt niets te verversen
-
-    def add_custom_section(self, layout):
-        form = self.form_section(layout, t('Colors'))
-        self.color_buttons = {}
-        for key, label in (('background_color', t('Background:')), ('text_color', t('Text:')),
-                           ('button_color', t('Buttons:'))):
-            self.color_buttons[key] = ColorButton(self.widget.config[key])
-            form.addRow(label, self.color_buttons[key])
-
-    def get_config(self):
-        return {key: button.color() for key, button in self.color_buttons.items()}
+class CalculatorSettingsDialog(PanelSettingsDialog):
+    pass
 
 
 # Important: The class must be named 'Widget' for the loader to recognize it

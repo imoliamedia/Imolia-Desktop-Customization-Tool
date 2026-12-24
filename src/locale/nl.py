@@ -67,6 +67,9 @@ TEXTS = {
     'Useful when something does not work.': 'Handig als er iets niet werkt.',
     '{app} puts movable widgets on your Windows desktop.':
         '{app} zet verplaatsbare widgets op je Windows-bureaublad.',
+    'Appearance': 'Uiterlijk',
+    'Text color:': 'Tekstkleur:',
+    'Background opacity:': 'Dekking achtergrond:',
     'Made by {name}': 'Gemaakt door {name}',
     'Websites and custom web apps, from Belgium.': 'Websites en webapps op maat, uit België.',
     'Free and open source.': 'Gratis en open source.',

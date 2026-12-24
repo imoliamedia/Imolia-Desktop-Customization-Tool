@@ -26,11 +26,10 @@ import logging
 import os
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QColor, QFont
 from PyQt6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                              QPushButton, QVBoxLayout)
 
-from src.utils.draggable_widget import ColorButton, DraggableWidget, WidgetSettingsDialog
+from src.utils.draggable_widget import PanelSettingsDialog, PanelWidget
 from src.utils.i18n import translator
 
 WIDGET_NAME = {'en': 'To-do list', 'nl': 'Takenlijst'}
@@ -45,23 +44,15 @@ t = translator(nl={
     'Remove': 'Verwijderen',
     'Remove finished': 'Afgewerkte wissen',
     'Double-click a task to change it': 'Dubbelklik op een taak om ze te wijzigen',
-    'Colors': 'Kleuren',
-    'Background:': 'Achtergrond:',
-    'Text:': 'Tekst:',
-    'Buttons:': 'Knoppen:',
-    'List background:': 'Achtergrond lijst:',
-    'List text:': 'Tekst lijst:',
+    '{count} open': '{count} open',
 })
 
 logger = logging.getLogger('DesktopCustomizer.ModernTodoWidget')
 
 DEFAULT_CONFIG = {
-    'bg_color': '#2C3E50',
-    'text_color': '#ECF0F1',
-    'button_color': '#3498DB',
-    'item_bg_color': '#34495E',
-    'item_text_color': '#ECF0F1',
-    'size': (300, 450),
+    'panel_text_color': '#ffffff',
+    'bg_opacity': 100,
+    'size': (300, 400),
     'position': (100, 100),
 }
 
@@ -70,7 +61,7 @@ def _path(filename):
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), filename)
 
 
-class ModernToDoWidget(DraggableWidget):
+class ModernToDoWidget(PanelWidget):
     def __init__(self):
         super().__init__()
         self.tasks = self.load_tasks()
@@ -106,6 +97,7 @@ class ModernToDoWidget(DraggableWidget):
 
     def save_tasks(self):
         """Bewaar de lijst zoals ze nu op het scherm staat."""
+        self._show_count()
         self.tasks = []
         for row in range(self.task_list.count()):
             item = self.task_list.item(row)
@@ -120,16 +112,19 @@ class ModernToDoWidget(DraggableWidget):
             logger.error(f"Kon de taken niet opslaan: {e}")
 
     def initUI(self):
-        # Eén geheel in plaats van losse blokjes: teken de achtergrond uit updateStyle().
-        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, False)
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         layout = QVBoxLayout(self)
-        layout.setSpacing(10)
-        layout.setContentsMargins(15, 15, 15, 15)
+        layout.setSpacing(8)
+        layout.setContentsMargins(12, 10, 12, 14)
 
+        header = QHBoxLayout()
         self.title = QLabel(t('To do'))
-        self.title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(self.title)
+        self.title.setObjectName('title')
+        header.addWidget(self.title)
+        header.addStretch()
+        self.count_label = QLabel()
+        self.count_label.setObjectName('dim')
+        header.addWidget(self.count_label)
+        layout.addLayout(header)
 
         input_layout = QHBoxLayout()
         self.input_field = QLineEdit()
@@ -137,6 +132,7 @@ class ModernToDoWidget(DraggableWidget):
         self.input_field.returnPressed.connect(self.add_task)
         input_layout.addWidget(self.input_field)
         self.add_button = QPushButton(t('Add'))
+        self.add_button.setObjectName('accent')
         self.add_button.clicked.connect(self.add_task)
         input_layout.addWidget(self.add_button)
         layout.addLayout(input_layout)
@@ -157,78 +153,25 @@ class ModernToDoWidget(DraggableWidget):
         button_layout.addWidget(self.clear_button)
         layout.addLayout(button_layout)
 
-        self.setMinimumSize(250, 350)
+        self.setMinimumSize(230, 250)
         self.resize(*self.config['size'])
         self.move(*self.config['position'])
 
         self.updateStyle()
         for task in self.tasks:
             self._add_item(task['text'], task.get('completed', False))
+        self._show_count()
         # Afvinken, hernoemen en verslepen worden allemaal meteen bewaard.
         self.task_list.itemChanged.connect(self._on_item_changed)
         self.task_list.model().rowsMoved.connect(lambda *_: self.save_tasks())
 
-    def updateStyle(self):
-        config = self.config
-        self.setStyleSheet(f"""
-            QWidget {{
-                background-color: {config['bg_color']};
-                color: {config['text_color']};
-                border-radius: 10px;
-            }}
-            QLabel {{
-                font-weight: bold;
-            }}
-            QLineEdit {{
-                background-color: {config['item_bg_color']};
-                color: {config['item_text_color']};
-                border: none;
-                padding: 5px;
-                border-radius: 5px;
-            }}
-            QPushButton {{
-                background-color: {config['button_color']};
-                color: {config['text_color']};
-                border: none;
-                padding: 5px 10px;
-                border-radius: 5px;
-            }}
-            QPushButton:hover {{
-                background-color: {self.lighten_color(config['button_color'])};
-            }}
-            QListWidget {{
-                background-color: {config['item_bg_color']};
-                color: {config['item_text_color']};
-                border: none;
-                border-radius: 5px;
-            }}
-            QListWidget::item {{
-                padding: 5px;
-                border-radius: 3px;
-            }}
-            QListWidget::item:selected {{
-                background-color: {self.lighten_color(config['item_bg_color'])};
-                color: {config['item_text_color']};
-            }}
-        """)
-        self.adjustFontSize()
-
-    @staticmethod
-    def lighten_color(color, factor=1.3):
-        color = QColor(color)
-        return QColor.fromHsl(max(color.hslHue(), 0), color.hslSaturation(),
-                              min(round(color.lightness() * factor), 255)).name()
-
-    def adjustFontSize(self):
-        font = QFont()
-        font.setPixelSize(max(1, int(self.height() * 0.05)))  # 5% van de hoogte
-        font.setBold(True)
-        self.title.setFont(font)
+    def _show_count(self):
+        count = sum(self.task_list.item(row).checkState() != Qt.CheckState.Checked
+                    for row in range(self.task_list.count()))
+        self.count_label.setText(t('{count} open', count=count))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        if hasattr(self, 'title'):
-            self.adjustFontSize()
         self.config['size'] = (self.width(), self.height())
         self.save_config()
 
@@ -277,30 +220,12 @@ class ModernToDoWidget(DraggableWidget):
                 self.task_list.takeItem(row)
         self.save_tasks()
 
-    def updateConfig(self, new_config):
-        self.config.update(new_config)
-        self.updateStyle()
-        self.save_config()
-
     def openSettings(self):
         ModernToDoSettingsDialog(self).exec()
 
 
-class ModernToDoSettingsDialog(WidgetSettingsDialog):
-    def add_behavior_section(self, layout):
-        pass  # er valt niets te verversen
-
-    def add_custom_section(self, layout):
-        form = self.form_section(layout, t('Colors'))
-        self.color_buttons = {}
-        for key, label in (('bg_color', t('Background:')), ('text_color', t('Text:')),
-                           ('button_color', t('Buttons:')), ('item_bg_color', t('List background:')),
-                           ('item_text_color', t('List text:'))):
-            self.color_buttons[key] = ColorButton(self.widget.config[key])
-            form.addRow(label, self.color_buttons[key])
-
-    def get_config(self):
-        return {key: button.color() for key, button in self.color_buttons.items()}
+class ModernToDoSettingsDialog(PanelSettingsDialog):
+    pass
 
 
 # Important: The class must be named 'Widget' for the loader to recognize it

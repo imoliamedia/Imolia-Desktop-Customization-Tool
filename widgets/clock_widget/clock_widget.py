@@ -25,8 +25,8 @@ import json
 import os
 from PyQt6.QtCore import QTime, QTimer, Qt
 from PyQt6.QtGui import QFont, QFontMetrics
-from PyQt6.QtWidgets import QComboBox, QFontComboBox, QLabel, QVBoxLayout
-from src.utils.draggable_widget import ColorButton, DraggableWidget, WidgetSettingsDialog
+from PyQt6.QtWidgets import QComboBox, QFontComboBox, QLabel, QSpinBox, QVBoxLayout
+from src.utils.draggable_widget import ColorButton, PanelSettingsDialog, PanelWidget
 from src.utils.i18n import translator
 
 WIDGET_NAME = {'en': 'Clock', 'nl': 'Klok'}
@@ -44,11 +44,13 @@ t = translator(nl={
     'Italic': 'Cursief',
     'Bold Italic': 'Vet cursief',
     'Color:': 'Kleur:',
+    'Background opacity:': 'Dekking achtergrond:',
+    'none': 'geen',
 })
 FONT_STYLES = ('Normal', 'Bold', 'Italic', 'Bold Italic')
 
 
-class ClockWidget(DraggableWidget):
+class ClockWidget(PanelWidget):
     def __init__(self):
         super().__init__()
         self.config = self.load_config()
@@ -66,7 +68,8 @@ class ClockWidget(DraggableWidget):
             'time_format': 'hh:mm:ss',
             'size': (250, 100),
             'position': (100, 100),
-            'font_family': 'Arial',
+            'bg_opacity': 100,
+            'font_family': 'Segoe UI',
             'font_style': 'Normal'
         }
 
@@ -109,6 +112,7 @@ class ClockWidget(DraggableWidget):
         color = self.config.get('color', '#FFFFFF')
         self.time_label.setStyleSheet(f"color: {color}; background-color: transparent;")
         self.adjustFont()
+        self.update()
 
     def adjustFont(self):
         font = QFont(self.config.get('font_family', 'Arial'))
@@ -144,13 +148,18 @@ class ClockWidget(DraggableWidget):
             # worden.
             bounding_rect = metrics.boundingRect(text)
             text_width = max(metrics.horizontalAdvance(text), bounding_rect.x() + bounding_rect.width())
-            needed_width = max(self.minimumWidth(), text_width + 10)
+            needed_width = max(self.minimumWidth(), text_width + 32)
             if abs(needed_width - self.width()) > 2:
                 self._fitting_to_content = True
                 try:
                     self.resize(needed_width, self.height())
                 finally:
                     self._fitting_to_content = False
+                # Tijdens een resizeEvent werkt de layout nog met de oude breedte.
+                QTimer.singleShot(0, self._center_text)
+
+    def _center_text(self):
+        self.layout().setGeometry(self.rect())
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -173,7 +182,7 @@ class ClockWidget(DraggableWidget):
         ClockSettingsDialog(self).exec()
 
 
-class ClockSettingsDialog(WidgetSettingsDialog):
+class ClockSettingsDialog(PanelSettingsDialog):
     def add_behavior_section(self, layout):
         pass  # de klok loopt altijd per seconde
 
@@ -200,12 +209,20 @@ class ClockSettingsDialog(WidgetSettingsDialog):
         self.color_button = ColorButton(config.get('color', '#FFFFFF'))
         form.addRow(t('Color:'), self.color_button)
 
+        self.bg_opacity = QSpinBox()
+        self.bg_opacity.setRange(0, 100)
+        self.bg_opacity.setSuffix(' %')
+        self.bg_opacity.setSpecialValueText(t('none'))  # 0: alleen de cijfers
+        self.bg_opacity.setValue(int(config.get('bg_opacity', 100)))
+        form.addRow(t('Background opacity:'), self.bg_opacity)
+
     def get_config(self):
         return {
             'time_format': self.format_combo.currentText(),
             'font_family': self.font_family_combo.currentFont().family(),
             'font_style': self.font_style_combo.currentData(),
             'color': self.color_button.color(),
+            'bg_opacity': self.bg_opacity.value(),
         }
 
 

@@ -33,15 +33,16 @@ import traceback
 from urllib.parse import urlsplit
 
 from PyQt6.QtCore import QDate, QLocale, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QTextCharFormat
+from PyQt6.QtGui import QColor, QIcon, QPainter, QPalette, QPixmap, QTextCharFormat
 from PyQt6.QtWidgets import (QCalendarWidget, QComboBox, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-                             QListWidgetItem, QMessageBox, QPushButton, QSpinBox, QVBoxLayout, QWidget)
+                             QListWidgetItem, QMessageBox, QPushButton, QSpinBox, QTableView, QToolButton,
+                             QVBoxLayout, QWidget)
 
 import icalendar
 import recurring_ical_events
 import requests
 
-from src.utils.draggable_widget import ColorButton, DraggableWidget, WidgetSettingsDialog
+from src.utils.draggable_widget import ACCENT_COLOR, PANEL_COLOR, ColorButton, PanelSettingsDialog, PanelWidget
 from src.utils.i18n import language, native_locale, translator
 
 WIDGET_NAME = {'en': 'Google Calendar', 'nl': 'Google Agenda'}
@@ -72,15 +73,6 @@ t = translator(nl={
     'Refresh every:': 'Verversen elke:',
     'Appointments in the list:': 'Afspraken in de lijst:',
     'Date format:': 'Datumnotatie:',
-    'Colors': 'Kleuren',
-    'Background:': 'Achtergrond:',
-    'Text:': 'Tekst:',
-    'Selected day:': 'Gekozen dag:',
-    'Calendar and list': 'Kalender en lijst',
-    'Calendar:': 'Kalender:',
-    'Calendar text:': 'Tekst kalender:',
-    'List:': 'Lijst:',
-    'List text:': 'Tekst lijst:',
     'Remove': 'Verwijderen',
 })
 # Logger instellen
@@ -88,7 +80,27 @@ logger = logging.getLogger('DesktopCustomizer.GoogleCalendarWidget')
 
 
 DEFAULT_EVENT_COLOR = '#FFB347'
+CALENDAR_COLOR = '#23252b'  # zoals de lijst eronder; de kalender van Qt kan niet doorzichtig zijn
 DEFAULT_INTERVAL_MS = 5 * 60 * 1000
+
+
+def color_icon(color):
+    """Een gekleurd streepje dat toont bij welke agenda een afspraak hoort."""
+    pixmap = QPixmap(16, 16)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(color))
+    painter.drawRoundedRect(6, 1, 4, 14, 2, 2)
+    painter.end()
+    return QIcon(pixmap)
+
+
+def day_background(color):
+    """De agendakleur, gemengd met het donkere paneel zodat witte cijfers leesbaar blijven."""
+    color, panel = QColor(color), QColor(PANEL_COLOR)
+    return QColor(*(round(c * 0.45 + p * 0.55) for c, p in zip(color.getRgb()[:3], panel.getRgb()[:3])))
 
 
 def calendar_label(url):
@@ -145,7 +157,7 @@ def sort_key(event):
     return start if isinstance(start, datetime) else datetime.combine(start, datetime.min.time())
 
 
-class GoogleCalendarWidget(DraggableWidget):
+class GoogleCalendarWidget(PanelWidget):
     # (events of None bij mislukken, foutmeldingen, show_errors) - vanuit de achtergrondthread
     events_fetched = pyqtSignal(object, list, bool)
 
@@ -190,13 +202,8 @@ class GoogleCalendarWidget(DraggableWidget):
             'colors': {},
             'update_interval': DEFAULT_INTERVAL_MS,
             'num_events': 5,
-            'widget_bg_color': '#FFFFFF',
-            'widget_text_color': '#000000',
-            'calendar_bg_color': '#F0F0F0',
-            'calendar_text_color': '#000000',
-            'selected_date_color': '#3498DB',
-            'event_list_bg_color': '#FFFFFF',
-            'event_list_text_color': '#000000',
+            'panel_text_color': '#ffffff',
+            'bg_opacity': 100,
             'date_format': 'dd/mm/yyyy',
             'size': (400, 600),
             'position': (100, 100)
@@ -238,6 +245,8 @@ class GoogleCalendarWidget(DraggableWidget):
         """Initialiseer gebruikersinterface."""
         try:
             layout = QVBoxLayout(self)
+            layout.setContentsMargins(12, 10, 12, 14)
+            layout.setSpacing(8)
             
             self.calendar = QCalendarWidget()
             self.calendar.setLocale(native_locale())
@@ -247,6 +256,7 @@ class GoogleCalendarWidget(DraggableWidget):
             layout.addWidget(self.calendar)
             
             self.eventList = QListWidget()
+            self.eventList.setWordWrap(True)
             layout.addWidget(self.eventList)
             
             # Voeg een handmatige vernieuwknop toe om events direct te kunnen bijwerken
@@ -444,7 +454,8 @@ class GoogleCalendarWidget(DraggableWidget):
                 # Maak een tekstopmaak voor deze datum
                 format = QTextCharFormat()
                 event_color = self.config['colors'].get(event['CALENDAR_URL'], DEFAULT_EVENT_COLOR)
-                format.setBackground(QColor(event_color))
+                format.setBackground(day_background(event_color))
+                format.setForeground(QColor('#ffffff'))
                 
                 # Stel de opmaak in voor elke dag van de afspraak
                 day, last_day = event_days(event)
@@ -503,9 +514,9 @@ class GoogleCalendarWidget(DraggableWidget):
                     summary = event.get('SUMMARY', '')
                     item = QListWidgetItem(f"{start_time_str} - {summary}")
                     
-                    # Stel de achtergrondkleur in o.b.v. de URL
+                    # De kleur van de agenda, als streepje voor de afspraak
                     color = self.config['colors'].get(event['CALENDAR_URL'], DEFAULT_EVENT_COLOR)
-                    item.setBackground(QColor(color))
+                    item.setIcon(color_icon(color))
                     
                     self.eventList.addItem(item)
             else:
@@ -567,8 +578,8 @@ class GoogleCalendarWidget(DraggableWidget):
                         # Maak een nieuw item
                         item = QListWidgetItem(f"{start_time_str} - {event.get('SUMMARY', '')}")
                         
-                        # Stel de achtergrondkleur in
-                        item.setBackground(QColor(self.config['colors'].get(event['CALENDAR_URL'], DEFAULT_EVENT_COLOR)))
+                        # De kleur van de agenda, als streepje voor de afspraak
+                        item.setIcon(color_icon(self.config['colors'].get(event['CALENDAR_URL'], DEFAULT_EVENT_COLOR)))
                         
                         # Voeg toe aan lijst
                         self.eventList.addItem(item)
@@ -601,43 +612,52 @@ class GoogleCalendarWidget(DraggableWidget):
     def updateStyle(self):
         """Pas styling van de widget aan op basis van de configuratie."""
         try:
-            self.setStyleSheet(f"""
-                QWidget {{
-                    background-color: {self.config['widget_bg_color']};
-                    color: {self.config['widget_text_color']};
-                }}
-                QCalendarWidget {{
-                    background-color: {self.config['calendar_bg_color']};
-                    color: {self.config['calendar_text_color']};
-                }}
-                QCalendarWidget QToolButton {{
-                    color: {self.config['calendar_text_color']};
-                }}
-                QCalendarWidget QMenu {{
-                    color: {self.config['calendar_text_color']};
-                }}
-                QCalendarWidget QTableView {{
-                    selection-background-color: {self.config['selected_date_color']};
-                }}
-                QListWidget {{
-                    background-color: {self.config['event_list_bg_color']};
-                    color: {self.config['event_list_text_color']};
-                }}
-                QPushButton {{
-                    background-color: {self.config['selected_date_color']};
-                    color: white;
-                    border: none;
-                    padding: 5px;
-                    border-radius: 3px;
-                }}
-                QPushButton:hover {{
-                    background-color: #2980b9;
-                }}
-            """)
+            super().updateStyle()
+            self.setStyleSheet(self.styleSheet() + """
+                QWidget#qt_calendar_navigationbar { background-color: %s; }
+                QCalendarWidget QToolButton {
+                    color: %s; background: transparent; border: none; border-radius: 6px;
+                    padding: 4px 8px; font: bold 14px 'Segoe UI';
+                }
+                QCalendarWidget QToolButton:hover { background-color: rgba(255, 255, 255, 30); }
+                QCalendarWidget QToolButton::menu-indicator { image: none; }
+                QCalendarWidget QTableView {
+                    background-color: %s; border: none; outline: none; font: 12px 'Segoe UI';
+                    selection-color: #0b1220; selection-background-color: %s;
+                }
+            """ % (CALENDAR_COLOR, self.text_color(), CALENDAR_COLOR, ACCENT_COLOR))
+            # Pas nadat Qt de stijl heeft toegepast, anders zet die deze kleuren weer terug.
+            QTimer.singleShot(0, self._style_calendar)
             logger.info("Widget stijl bijgewerkt")
         except Exception as e:
             logger.error(f"Fout bij bijwerken stijl: {e}")
             logger.error(traceback.format_exc())
+
+    def _style_calendar(self):
+        """De kalender van Qt haalt een deel van zijn kleuren niet uit de stijl, maar hieruit."""
+        text, dim = QColor(self.text_color()), QColor(self.text_color())
+        dim.setAlpha(140)
+        faint = QColor(text)
+        faint.setAlpha(70)
+        for table in self.calendar.findChildren(QTableView):
+            palette = table.palette()
+            palette.setColor(QPalette.ColorRole.Text, text)
+            # Dagen van een andere maand tekent Qt als 'uitgeschakeld'.
+            palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text, faint)
+            palette.setColor(QPalette.ColorRole.AlternateBase, QColor(CALENDAR_COLOR))
+            table.setPalette(palette)
+        header, weekday = QTextCharFormat(), QTextCharFormat()
+        header.setForeground(dim)
+        header.setBackground(QColor(CALENDAR_COLOR))
+        weekday.setForeground(text)
+        self.calendar.setHeaderTextFormat(header)
+        for day in Qt.DayOfWeek:
+            self.calendar.setWeekdayTextFormat(day, weekday)
+        for name, symbol in (('qt_calendar_prevmonth', '‹'), ('qt_calendar_nextmonth', '›')):
+            button = self.calendar.findChild(QToolButton, name)
+            if button:
+                button.setIcon(QIcon())
+                button.setText(symbol)
 
     def updateConfig(self, new_config):
         """Werk de configuratie bij en pas de widget aan."""
@@ -686,7 +706,7 @@ class GoogleCalendarWidget(DraggableWidget):
             logger.error(f"Fout in moveEvent: {e}")
 
 
-class GoogleCalendarSettingsDialog(WidgetSettingsDialog):
+class GoogleCalendarSettingsDialog(PanelSettingsDialog):
     def add_behavior_section(self, layout):
         config = self.widget.config
         self.url_rows = []  # (adresveld, kleurknop, rij)
@@ -721,22 +741,6 @@ class GoogleCalendarSettingsDialog(WidgetSettingsDialog):
         self.date_format.setCurrentText(config['date_format'])
         form.addRow(t('Date format:'), self.date_format)
 
-    def add_custom_section(self, layout):
-        self.color_buttons = {}
-        columns = QHBoxLayout()
-        for title, colors in (
-                (t('Colors'), (('widget_bg_color', t('Background:')), ('widget_text_color', t('Text:')),
-                               ('selected_date_color', t('Selected day:')))),
-                (t('Calendar and list'), (('calendar_bg_color', t('Calendar:')),
-                                          ('calendar_text_color', t('Calendar text:')),
-                                          ('event_list_bg_color', t('List:')),
-                                          ('event_list_text_color', t('List text:'))))):
-            form = self.form_section(columns, title)
-            for key, label in colors:
-                self.color_buttons[key] = ColorButton(self.widget.config[key])
-                form.addRow(label, self.color_buttons[key])
-        layout.addLayout(columns)
-
     def add_url_row(self, url=''):
         row = QWidget()
         row_layout = QHBoxLayout(row)
@@ -766,7 +770,7 @@ class GoogleCalendarSettingsDialog(WidgetSettingsDialog):
             url = url_input.text().strip()
             if url:
                 colors[url] = color_button.color()
-        config = {key: button.color() for key, button in self.color_buttons.items()}
+        config = super().get_config()
         config.update(ical_urls=list(colors), colors=colors,
                       update_interval=self.update_interval.value() * 60000,
                       num_events=self.num_events.value(),

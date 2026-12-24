@@ -66,7 +66,7 @@ from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileD
                              QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox, QPushButton, QSpinBox,
                              QTextBrowser, QVBoxLayout)
 from src.gui.theme import link, style_window
-from src.utils.draggable_widget import ColorButton, DraggableWidget, WidgetSettingsDialog
+from src.utils.draggable_widget import ColorButton, DraggableWidget, WidgetSettingsDialog, draw_panel
 from src.utils.i18n import native_locale, translator
 
 WIDGET_NAME = {'en': 'Gmail inbox', 'nl': 'Gmail-inbox'}
@@ -982,10 +982,7 @@ class GmailInboxWidget(DraggableWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
 
-        alpha = int(max(10, min(100, self.config.get('bg_opacity', 100))) / 100 * 255)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(20, 22, 28, alpha))
-        painter.drawRoundedRect(QRectF(self.rect()), 12, 12)
+        draw_panel(painter, self.rect(), self.config.get('bg_opacity', 100))
 
         self._hits = []
         now = time.time()
