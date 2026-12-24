@@ -1,3 +1,4 @@
+import importlib
 import importlib.util
 import os
 import sys
@@ -117,6 +118,8 @@ class TestInstalledPackages(unittest.TestCase):
         os.makedirs(info)
         with open(os.path.join(info, 'METADATA'), 'w', encoding='utf-8') as f:
             f.write(f'Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n')
+        # Zoals install_package: anders kan Python de lege map van zonet onthouden.
+        importlib.invalidate_caches()
 
     def test_a_package_with_another_import_name_is_found_by_its_metadata(self):
         self.assertFalse(self.manager._package_installed('Test_Pakket.X>=1.0'))
