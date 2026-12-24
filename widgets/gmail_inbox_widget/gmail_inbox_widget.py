@@ -27,7 +27,7 @@ Inloggen gaat via IMAP met een Google "app-wachtwoord" per account
 Windows DPAPI versleuteld opgeslagen: alleen jouw Windows-gebruiker kan ze lezen.
 
 Dependencies:
-PyQt5==5.15.6
+PyQt6>=6.5
 
 """
 
@@ -60,12 +60,118 @@ except ImportError:
 from email.utils import parsedate_to_datetime
 from urllib.parse import quote
 
-from PyQt5.QtCore import Qt, QObject, QPointF, QRectF, QTimer, QUrl, pyqtSignal
-from PyQt5.QtGui import (QColor, QDesktopServices, QFont, QFontMetrics, QPainter)
-from PyQt5.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDoubleSpinBox,
-                             QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
-                             QListWidget, QMessageBox, QPushButton, QSpinBox, QTextBrowser, QVBoxLayout)
-from src.utils.draggable_widget import DraggableWidget, WidgetSettingsDialog
+from PyQt6.QtCore import Qt, QDate, QObject, QPointF, QRectF, QTimer, QUrl, pyqtSignal
+from PyQt6.QtGui import (QColor, QDesktopServices, QFont, QFontMetrics, QPainter)
+from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QFrame,
+                             QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox, QPushButton, QSpinBox,
+                             QTextBrowser, QVBoxLayout)
+from src.gui.theme import link, style_window
+from src.utils.draggable_widget import ColorButton, DraggableWidget, WidgetSettingsDialog
+from src.utils.i18n import native_locale, translator
+
+WIDGET_NAME = {'en': 'Gmail inbox', 'nl': 'Gmail-inbox'}
+WIDGET_DESCRIPTION = {'en': 'Unread mail of one or more Gmail accounts. You can read it right here.',
+                      'nl': 'Ongelezen mail van een of meer Gmail-accounts. Je leest ze meteen hier.'}
+WIDGET_ICON = '✉️'
+
+t = translator(nl={
+    'Unknown password format': 'Onbekend wachtwoordformaat',
+    'Signing in failed - check the address and the app password': 'Inloggen mislukt - controleer het adres en het app-wachtwoord',
+    'Google asks for a web sign-in - sign in with your browser and try again': 'Google vraagt een webinlog - log in via de browser en probeer opnieuw',
+    'IMAP error: {error}': 'IMAP-fout: {error}',
+    'No answer from Gmail (time-out)': 'Geen antwoord van Gmail (time-out)',
+    'No connection to Gmail': 'Geen verbinding met Gmail',
+    'Error: {error}': 'Fout: {error}',
+    '(unknown)': '(onbekend)',
+    '(no subject)': '(geen onderwerp)',
+    '(unreadable subject)': '(onleesbaar onderwerp)',
+    'This build of the program cannot read mail (imaplib is missing)': 'Deze versie van het programma kan geen mail lezen (imaplib ontbreekt)',
+    'Cannot open the inbox': 'Kan de inbox niet openen',
+    'Searching for unread mail failed': 'Zoeken naar ongelezen mail mislukt',
+    'Gmail refused the action': 'Gmail weigerde de actie',
+    'image': 'afbeelding',
+    'Fetching the mail failed': 'Mail ophalen mislukt',
+    'This mail no longer exists (perhaps already deleted)': 'Deze mail bestaat niet meer (misschien al verwijderd)',
+    'yesterday': 'gisteren',
+    'The password cannot be read - enter it again': 'Wachtwoord kan niet worden gelezen - voer het opnieuw in',
+    'Do not disturb is on: no sound or flashing': 'Niet storen staat aan: geen geluid of knipperen',
+    'Do not disturb is off': 'Niet storen staat uit',
+    'The password cannot be read': 'Wachtwoord kan niet worden gelezen',
+    'Marked as read': 'Gemarkeerd als gelezen',
+    'Moved to the bin': 'Naar prullenbak verplaatst',
+    'Failed: {error}': 'Mislukt: {error}',
+    'No unread mail': 'Geen ongelezen mail',
+    '+ {count} more in Gmail': '+ {count} meer in Gmail',
+    '{count} unread': '{count} ongelezen',
+    'Checking…': 'Controleren…',
+    'Updated {time}': 'Bijgewerkt {time}',
+    'First check…': 'Eerste controle…',
+    'do not disturb': 'niet storen',
+    'Settings / accounts': 'Instellingen / accounts',
+    'Check now': 'Nu controleren',
+    'Do not disturb is on - click to switch sound and flashing back on': 'Niet storen staat aan - klik om geluid en knipperen weer aan te zetten',
+    'Do not disturb: no sound or flashing for new mail': 'Niet storen: geen geluid of knipperen bij nieuwe mail',
+    'No Gmail accounts yet.\nClick ⚙ to add one.': 'Nog geen Gmail-accounts.\nKlik op ⚙ om er een toe te voegen.',
+    'Add accounts': 'Accounts toevoegen',
+    'Open {name} in Gmail': 'Open {name} in Gmail',
+    'Show or hide unread messages': 'Ongelezen berichten tonen/verbergen',
+    'Error': 'Fout',
+    'Read this message': 'Dit bericht lezen',
+    'Move to the bin': 'Naar prullenbak',
+    'Mark as read': 'Markeer als gelezen',
+    'Open in Gmail': 'Open in Gmail',
+    'Loading mail…': 'Mail laden…',
+    'Could not open this mail:': 'Kon deze mail niet openen:',
+    'This mail is very large and was shortened. Use ↗ to read all of it in Gmail.': 'Deze mail is erg groot en is ingekort. Gebruik ↗ om hem helemaal in Gmail te lezen.',
+    '(This mail has no text.)': '(Deze mail heeft geen tekst.)',
+    'Open in Gmail (browser)': 'Openen in Gmail (browser)',
+    'Switch between formatted and plain text': 'Wissel tussen opmaak en alleen tekst',
+    'Back to the list': 'Terug naar de lijst',
+    'Loading…': 'Laden…',
+    'Not opened': 'Niet geopend',
+    'Still unread': 'Nog ongelezen',
+    '1 attachment': '1 bijlage',
+    '{count} attachments': '{count} bijlagen',
+    'open in Gmail to download': 'open in Gmail om te downloaden',
+    'Gmail account': 'Gmail-account',
+    'Email address:': 'E-mailadres:',
+    'e.g. Private, Work': 'bv. Privé, Werk',
+    'Name in the widget:': 'Naam in de widget:',
+    'leave empty = unchanged': 'leeg laten = ongewijzigd',
+    'App password:': 'App-wachtwoord:',
+    'The widget shows only this name; the email address stays hidden. Without a name you see the address.': 'De widget toont alleen deze naam; het e-mailadres blijft verborgen. Zonder naam zie je het adres.',
+    'Create an app password at Google': 'App-wachtwoord aanmaken bij Google',
+    'two-step verification must be on': 'tweestapsverificatie moet aan staan',
+    'Test': 'Testen',
+    'Cancel': 'Annuleren',
+    'Save': 'Opslaan',
+    'Enter a valid email address.': 'Vul een geldig e-mailadres in.',
+    'This account is already in the list.': 'Dit account staat er al in.',
+    'Enter the app password.': 'Vul het app-wachtwoord in.',
+    'It works: {count} unread in the inbox.': 'Gelukt: {count} ongelezen in de inbox.',
+    'Add…': 'Toevoegen…',
+    'Edit…': 'Bewerken…',
+    'Remove': 'Verwijderen',
+    'Gmail accounts': 'Gmail-accounts',
+    'Checking': 'Controleren',
+    'Check every:': 'Controleren elke:',
+    'Unread messages per account in the list:': 'Ongelezen berichten per account in de lijst:',
+    'Mark a mail as read as soon as I open it': 'Mail als gelezen markeren zodra ik hem open',
+    'Off: the mail stays unread until you press ✓ yourself.': 'Uit: de mail blijft ongelezen tot je zelf op ✓ drukt.',
+    'Sound for new mail': 'Geluid bij nieuwe mail',
+    'Play a sound': 'Geluid afspelen',
+    'Windows beep': 'Windows-pieptoon',
+    'Own file…': 'Eigen bestand…',
+    '▶ Play': '▶ Afspelen',
+    'Appearance': 'Uiterlijk',
+    'Background opacity:': 'Dekking achtergrond:',
+    'Text color:': 'Tekstkleur:',
+    '{name} (own file)': '{name} (eigen bestand)',
+    'Choose a sound (.wav)': 'Kies een geluid (.wav)',
+    'Sounds': 'Geluiden',
+    'Remove account': 'Account verwijderen',
+    'Remove {name} from the widget?': '{name} uit de widget verwijderen?',
+})
 
 logger = logging.getLogger('DesktopCustomizer.GmailInboxWidget')
 
@@ -83,7 +189,6 @@ APP_PASSWORD_URL = 'https://myaccount.google.com/apppasswords'
 
 GMAIL_RED = '#ea4335'
 AVATAR_COLORS = ['#2f80c0', '#2c3e50', '#2ecc71', '#9b59b6', '#3498db', '#27ae60', '#e67e22', '#8e5bb5']
-MONTHS = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec']
 
 HEADER_H = 44
 ACCOUNT_H = 36
@@ -94,6 +199,11 @@ FLASH_SECONDS = 15
 READER_META_H = 40       # hoogte van het afzender/datum-blok boven een geopende mail
 
 WINDOWS_MEDIA_DIR = os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'Media')
+
+
+def day_and_month(moment):
+    """Bijvoorbeeld '3 mrt' of '3 Mar'."""
+    return native_locale().toString(QDate(moment.year, moment.month, moment.day), 'd MMM').rstrip('.')
 
 
 def list_windows_sounds():
@@ -154,7 +264,7 @@ if sys.platform == 'win32':
 
     # Eigen WinDLL-exemplaren, niet ctypes.windll.crypt32: dat object wordt door alle widgets
     # gedeeld, en elke widget zet er zijn eigen argtypes op. Zijn er twee widgets met DPAPI
-    # actief (Gmail Inbox én LLM Chat), dan overschrijven ze elkaars instellingen en geeft
+    # actief (zoals vroeger Gmail Inbox én LLM Chat), dan overschrijven ze elkaars instellingen en geeft
     # de tweede "expected LP__DataBlob instance" bij het versleutelen.
     _crypt32 = ctypes.WinDLL('crypt32')
     _kernel32 = ctypes.WinDLL('kernel32')
@@ -197,7 +307,7 @@ def decrypt_password(token):
     if kind == 'b64':
         return raw.decode('utf-8')
     if kind != 'dpapi' or sys.platform != 'win32':
-        raise ValueError('Onbekend wachtwoordformaat')
+        raise ValueError(t('Unknown password format'))
     blob_in, _keep_alive = _blob_in(raw)
     blob_out = _DataBlob()
     if not _crypt32.CryptUnprotectData(ctypes.byref(blob_in), None, None, None, None, 0, ctypes.byref(blob_out)):
@@ -232,15 +342,15 @@ def friendly_error(exc):
     if imaplib is not None and isinstance(exc, imaplib.IMAP4.error):
         if 'authenticationfailed' in lowered or 'invalid credentials' in lowered \
                 or 'application-specific password' in lowered:
-            return 'Inloggen mislukt - controleer het adres en het app-wachtwoord'
+            return t('Signing in failed - check the address and the app password')
         if 'web login' in lowered:
-            return 'Google vraagt een webinlog - log in via de browser en probeer opnieuw'
-        return f'IMAP-fout: {text}'
+            return t('Google asks for a web sign-in - sign in with your browser and try again')
+        return t('IMAP error: {error}', error=text)
     if isinstance(exc, (socket.timeout, TimeoutError)):
-        return 'Geen antwoord van Gmail (time-out)'
+        return t('No answer from Gmail (time-out)')
     if isinstance(exc, OSError):
-        return 'Geen verbinding met Gmail'
-    return f'Fout: {text}'
+        return t('No connection to Gmail')
+    return t('Error: {error}', error=text)
 
 
 _UID_RE = re.compile(rb'UID (\d+)')
@@ -253,9 +363,9 @@ def _sender_name(message):
         addresses = getattr(header, 'addresses', None)
         if addresses:
             return addresses[0].display_name or addresses[0].addr_spec
-        return str(header) if header else '(onbekend)'
+        return str(header) if header else t('(unknown)')
     except Exception:
-        return str(message.get('From', '(onbekend)'))
+        return str(message.get('From', t('(unknown)')))
 
 
 def parse_fetch_response(data):
@@ -271,10 +381,10 @@ def parse_fetch_response(data):
         thread = _THRID_RE.search(meta)
         try:
             parsed = BytesHeaderParser(policy=policy.default).parsebytes(header_bytes)
-            subject = str(parsed['Subject'] or '').strip() or '(geen onderwerp)'
+            subject = str(parsed['Subject'] or '').strip() or t('(no subject)')
             sender = _sender_name(parsed)
         except Exception:
-            subject, sender, parsed = '(onleesbaar onderwerp)', '(onbekend)', None
+            subject, sender, parsed = t('(unreadable subject)'), t('(unknown)'), None
         timestamp = None
         try:
             if parsed is not None and parsed['Date']:
@@ -294,8 +404,7 @@ def parse_fetch_response(data):
 
 def _connect(address, password, timeout=15):
     if imaplib is None:
-        raise RuntimeError('Deze versie van de app bevat de module imaplib niet - bouw de app opnieuw '
-                           '(imaplib staat nu in de .spec bij hiddenimports) of start hem vanuit de broncode')
+        raise RuntimeError(t('This build of the program cannot read mail (imaplib is missing)'))
     imap = imaplib.IMAP4_SSL(IMAP_HOST, IMAP_PORT, timeout=timeout)
     try:
         imap.login(address, password.replace(' ', ''))  # Google toont app-wachtwoorden met spaties
@@ -320,10 +429,10 @@ def fetch_account(address, password, max_messages=5):
         imap = _connect(address, password)
         status, _ = imap.select('INBOX', readonly=True)
         if status != 'OK':
-            raise imaplib.IMAP4.error('Kan de inbox niet openen')
+            raise imaplib.IMAP4.error(t('Cannot open the inbox'))
         status, data = imap.uid('SEARCH', None, 'UNSEEN')
         if status != 'OK':
-            raise imaplib.IMAP4.error('Zoeken naar ongelezen mail mislukt')
+            raise imaplib.IMAP4.error(t('Searching for unread mail failed'))
         uids = data[0].split() if data and data[0] else []
         result['unread'] = len(uids)
         newest = uids[-max(1, int(max_messages)):]
@@ -348,7 +457,7 @@ def mail_action(address, password, uid, action):
     try:
         status, _ = imap.select('INBOX')
         if status != 'OK':
-            raise imaplib.IMAP4.error('Kan de inbox niet openen')
+            raise imaplib.IMAP4.error(t('Cannot open the inbox'))
         if action == 'read':
             status, _ = imap.uid('STORE', uid, '+FLAGS', '(\\Seen)')
         elif action == 'trash':
@@ -358,7 +467,7 @@ def mail_action(address, password, uid, action):
         else:
             raise ValueError(f'Onbekende actie: {action}')
         if status != 'OK':
-            raise imaplib.IMAP4.error('Gmail weigerde de actie')
+            raise imaplib.IMAP4.error(t('Gmail refused the action'))
     finally:
         _close(imap)
 
@@ -406,7 +515,7 @@ class _HtmlSanitizer(HTMLParser):
             return
         if tag == 'img':
             alt = (dict(attrs).get('alt') or '').strip()
-            self.out.append(f"<i>[{html_escape(alt) if alt else 'afbeelding'}]</i>")
+            self.out.append(f"<i>[{html_escape(alt or t('image'))}]</i>")
             return
         if tag not in _ALLOWED_TAGS:
             return
@@ -500,7 +609,7 @@ def _format_full_date(value):
         moment = parsedate_to_datetime(str(value))
         if moment.tzinfo is not None:
             moment = moment.astimezone()
-        return f"{moment.day} {MONTHS[moment.month - 1]} {moment.year} {moment:%H:%M}"
+        return f"{day_and_month(moment)} {moment.year} {moment:%H:%M}"
     except Exception:
         return ''
 
@@ -509,9 +618,9 @@ def parse_message(raw):
     """Zet de ruwe bytes van een mail om in wat de widget nodig heeft om hem te tonen."""
     message = BytesParser(policy=policy.default).parsebytes(raw)
     try:
-        subject = str(message['subject'] or '').strip() or '(geen onderwerp)'
+        subject = str(message['subject'] or '').strip() or t('(no subject)')
     except Exception:
-        subject = '(onleesbaar onderwerp)'
+        subject = t('(unreadable subject)')
     sender_name, sender_addr = '', ''
     try:
         addresses = getattr(message['From'], 'addresses', None)
@@ -552,10 +661,10 @@ def fetch_message(address, password, uid, mark_read=True, max_bytes=MAX_MESSAGE_
         imap = _connect(address, password)
         status, _ = imap.select('INBOX', readonly=not mark_read)
         if status != 'OK':
-            raise imaplib.IMAP4.error('Kan de inbox niet openen')
+            raise imaplib.IMAP4.error(t('Cannot open the inbox'))
         status, data = imap.uid('FETCH', str(uid), f'(RFC822.SIZE BODY.PEEK[]<0.{int(max_bytes)}>)')
         if status != 'OK':
-            raise imaplib.IMAP4.error('Mail ophalen mislukt')
+            raise imaplib.IMAP4.error(t('Fetching the mail failed'))
         body, size = None, None
         for item in data or []:
             if isinstance(item, tuple) and len(item) >= 2:
@@ -564,7 +673,7 @@ def fetch_message(address, password, uid, mark_read=True, max_bytes=MAX_MESSAGE_
                 size = int(found.group(1)) if found else None
                 break
         if body is None:
-            raise imaplib.IMAP4.error('Deze mail bestaat niet meer (misschien al verwijderd)')
+            raise imaplib.IMAP4.error(t('This mail no longer exists (perhaps already deleted)'))
         result.update(parse_message(body))
         result['truncated'] = bool(size and size > len(body))
         result['size'] = size
@@ -588,8 +697,8 @@ def format_mail_date(timestamp, now=None):
     if days == 0:
         return moment.strftime('%H:%M')
     if days == 1:
-        return 'gisteren'
-    return f"{moment.day} {MONTHS[moment.month - 1]}"
+        return t('yesterday')
+    return day_and_month(moment)
 
 
 # --------------------------------------------------------------------------
@@ -634,9 +743,9 @@ class GmailInboxWidget(DraggableWidget):
         # selecteren en kopieren. Links openen we zelf (en alleen http/https/mailto).
         self.reader_view = QTextBrowser(self)
         self.reader_view.setOpenLinks(False)
-        self.reader_view.setFrameShape(QTextBrowser.NoFrame)
+        self.reader_view.setFrameShape(QFrame.Shape.NoFrame)
         self.reader_view.anchorClicked.connect(self._on_reader_link)
-        self.reader_view.highlighted[QUrl].connect(self._on_reader_hover)
+        self.reader_view.highlighted.connect(self._on_reader_hover)
         self.reader_view.hide()
 
         self.check_timer = QTimer(self)
@@ -677,9 +786,7 @@ class GmailInboxWidget(DraggableWidget):
         self.check_all()
 
     def openSettings(self):
-        dialog = GmailSettingsDialog(self)
-        if dialog.exec_():
-            self.updateConfig(dialog.get_config())
+        GmailSettingsDialog(self).exec()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -734,7 +841,7 @@ class GmailInboxWidget(DraggableWidget):
                 jobs.append((account['email'], decrypt_password(account['password'])))
             except Exception:
                 self._on_result({'email': account['email'], 'ok': False, 'unread': 0, 'messages': [],
-                                 'error': 'Wachtwoord kan niet worden gelezen - voer het opnieuw in'})
+                                 'error': t('The password cannot be read - enter it again')})
         if not jobs:
             return
         self._checking = True
@@ -781,8 +888,8 @@ class GmailInboxWidget(DraggableWidget):
         if self.config['muted']:
             for state in self.states.values():
                 state['new_until'] = 0.0  # lopende knipper-effecten meteen stoppen
-        self._show_message('Niet storen staat aan: geen geluid of knipperen' if self.config['muted']
-                           else 'Niet storen staat uit')
+        self._show_message(t('Do not disturb is on: no sound or flashing') if self.config['muted']
+                           else t('Do not disturb is off'))
 
     # -- acties op berichten ----------------------------------------------
 
@@ -802,7 +909,7 @@ class GmailInboxWidget(DraggableWidget):
         try:
             password = self._account_password(address)
         except Exception:
-            self._show_message('Wachtwoord kan niet worden gelezen')
+            self._show_message(t('The password cannot be read'))
             return
         self._drop_from_list(address, uid)
         self.update()
@@ -812,7 +919,7 @@ class GmailInboxWidget(DraggableWidget):
     def _run_action(self, address, password, uid, action):
         try:
             mail_action(address, password, uid, action)
-            ok, text = True, 'Gemarkeerd als gelezen' if action == 'read' else 'Naar prullenbak verplaatst'
+            ok, text = True, t('Marked as read') if action == 'read' else t('Moved to the bin')
         except Exception as e:
             ok, text = False, friendly_error(e)
             logger.warning(f"Actie {action} op {address} mislukt: {text}")
@@ -821,7 +928,7 @@ class GmailInboxWidget(DraggableWidget):
         self._emit(self.bridge.action_done, address, ok, text)
 
     def _on_action_done(self, address, ok, text):
-        self._show_message(text if ok else f'Mislukt: {text}')
+        self._show_message(text if ok else t('Failed: {error}', error=text))
 
     def _show_message(self, text, seconds=6):
         self._message = (text, time.time() + seconds)
@@ -855,7 +962,7 @@ class GmailInboxWidget(DraggableWidget):
             if not state['expanded']:
                 continue
             if state['ok'] and not state['messages']:
-                rows.append(('note', 'Geen ongelezen mail', QRectF(clip.left(), y, clip.width(), NOTE_H)))
+                rows.append(('note', t('No unread mail'), QRectF(clip.left(), y, clip.width(), NOTE_H)))
                 y += NOTE_H + 4
             for message in state['messages']:
                 rows.append(('mail', (key, message), QRectF(clip.left() + 14, y, clip.width() - 14, MAIL_H)))
@@ -872,11 +979,11 @@ class GmailInboxWidget(DraggableWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        painter.setRenderHint(QPainter.TextAntialiasing)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
 
         alpha = int(max(10, min(100, self.config.get('bg_opacity', 100))) / 100 * 255)
-        painter.setPen(Qt.NoPen)
+        painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(20, 22, 28, alpha))
         painter.drawRoundedRect(QRectF(self.rect()), 12, 12)
 
@@ -904,7 +1011,7 @@ class GmailInboxWidget(DraggableWidget):
                 elif kind == 'mail':
                     self._draw_mail(painter, rect, clip, *payload)
                 elif kind == 'more':
-                    self._draw_note(painter, rect, f"+ {payload[1]} meer in Gmail", clip, ('open_inbox', payload[0]))
+                    self._draw_note(painter, rect, t('+ {count} more in Gmail', count=payload[1]), clip, ('open_inbox', payload[0]))
                 else:
                     self._draw_note(painter, rect, payload, clip, None)
             painter.restore()
@@ -921,54 +1028,54 @@ class GmailInboxWidget(DraggableWidget):
         painter.setFont(self._font(15, True))
         painter.setPen(QColor(GMAIL_RED))
         title_rect = QRectF(PAD + 2, 4, 60, 24)
-        painter.drawText(title_rect, Qt.AlignLeft | Qt.AlignVCenter, 'Gmail')
+        painter.drawText(title_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, 'Gmail')
         title_w = QFontMetrics(self._font(15, True)).horizontalAdvance('Gmail')
         if total:
             painter.setFont(self._font(13, True))
             painter.setPen(self._text_color())
-            painter.drawText(QRectF(PAD + 2 + title_w + 8, 4, 160, 24), Qt.AlignLeft | Qt.AlignVCenter,
-                             f"{total} ongelezen")
+            painter.drawText(QRectF(PAD + 2 + title_w + 8, 4, 160, 24), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                             t('{count} unread', count=total))
 
         if self._message and now < self._message[1]:
             status = self._message[0]
         elif self._checking:
-            status = 'Controleren…'
+            status = t('Checking…')
         elif self._last_check:
-            status = f"Bijgewerkt {self._last_check:%H:%M}"
+            status = t('Updated {time}', time=f'{self._last_check:%H:%M}')
         else:
-            status = 'Eerste controle…' if self.config['accounts'] else ''
+            status = t('First check…') if self.config['accounts'] else ''
         muted = bool(self.config.get('muted'))
         if muted and not (self._message and now < self._message[1]):
-            status += ' · niet storen' if status else 'Niet storen'
+            status = ' · '.join(filter(None, (status, t('do not disturb'))))
         painter.setFont(self._font(10))
         painter.setPen(self._text_color(140))
-        painter.drawText(QRectF(PAD + 2, 26, self.width() - 120, 14), Qt.AlignLeft | Qt.AlignVCenter, status)
+        painter.drawText(QRectF(PAD + 2, 26, self.width() - 120, 14), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, status)
 
         symbol_font = self._font(16, False, 'Segoe UI Symbol')
         emoji_font = self._font(14, False, 'Segoe UI Emoji')
-        icons = (('⚙', 'settings', 'Instellingen / accounts', symbol_font),
-                 ('⟳', 'refresh', 'Nu controleren', symbol_font),
+        icons = (('⚙', 'settings', t('Settings / accounts'), symbol_font),
+                 ('⟳', 'refresh', t('Check now'), symbol_font),
                  ('🔕' if muted else '🔔', 'mute',
-                  'Niet storen staat aan - klik om geluid en knipperen weer aan te zetten' if muted
-                  else 'Niet storen: geen geluid of knipperen bij nieuwe mail', emoji_font))
+                  t('Do not disturb is on - click to switch sound and flashing back on') if muted
+                  else t('Do not disturb: no sound or flashing for new mail'), emoji_font))
         for index, (glyph, kind, tip, font) in enumerate(icons):
             rect = QRectF(self.width() - PAD - 28 * (index + 1), 8, 26, 26)
             hovered = self._hover is not None and rect.contains(self._hover)
             if hovered or (kind == 'mute' and muted):
-                painter.setPen(Qt.NoPen)
+                painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(QColor(234, 67, 53, 90) if (kind == 'mute' and muted) else QColor(255, 255, 255, 30))
                 painter.drawRoundedRect(rect, 6, 6)
             painter.setFont(font)
             painter.setPen(self._text_color(235 if (hovered or (kind == 'mute' and muted)) else 150))
-            painter.drawText(rect, Qt.AlignCenter, glyph)
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, glyph)
             self._add_hit(rect, kind, None, tip)
 
     def _draw_empty(self, painter, clip):
         painter.setFont(self._font(12))
         painter.setPen(self._text_color(170))
-        painter.drawText(clip.adjusted(8, 0, -8, 0), Qt.AlignHCenter | Qt.AlignVCenter | Qt.TextWordWrap,
-                         "Nog geen Gmail-accounts.\nKlik op ⚙ om er een toe te voegen.")
-        self._add_hit(clip, 'settings', None, 'Accounts toevoegen')
+        painter.drawText(clip.adjusted(8, 0, -8, 0), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap,
+                         t('No Gmail accounts yet.\nClick ⚙ to add one.'))
+        self._add_hit(clip, 'settings', None, t('Add accounts'))
 
     def _draw_account(self, painter, rect, clip, key, now):
         state = self.states[key]
@@ -977,7 +1084,7 @@ class GmailInboxWidget(DraggableWidget):
         hovered = self._hover is not None and rect.contains(self._hover) and clip.contains(self._hover)
         flashing = now < state['new_until']
 
-        painter.setPen(Qt.NoPen)
+        painter.setPen(Qt.PenStyle.NoPen)
         if flashing:
             painter.setBrush(QColor(234, 67, 53, 70 if int(now * 2) % 2 else 40))
         else:
@@ -989,101 +1096,101 @@ class GmailInboxWidget(DraggableWidget):
         painter.drawEllipse(avatar)
         painter.setFont(self._font(12, True))
         painter.setPen(QColor('#ffffff'))
-        painter.drawText(avatar, Qt.AlignCenter, address[:1].upper())
+        painter.drawText(avatar, Qt.AlignmentFlag.AlignCenter, address[:1].upper())
 
-        self._add_hit(rect, 'open_inbox', key, f"Open {address} in Gmail", clip)
+        self._add_hit(rect, 'open_inbox', key, t('Open {name} in Gmail', name=address), clip)
 
         x_right = rect.right() - 6
         if state['ok'] and (state['unread'] > 0 or state['expanded']):
             zone = QRectF(x_right - 22, rect.top(), 24, rect.height())
             painter.setFont(self._font(12, False, 'Segoe UI Symbol'))
             painter.setPen(self._text_color(190))
-            painter.drawText(zone, Qt.AlignCenter, '▾' if state['expanded'] else '▸')
-            self._add_hit(zone, 'toggle', key, 'Ongelezen berichten tonen/verbergen', clip)
+            painter.drawText(zone, Qt.AlignmentFlag.AlignCenter, '▾' if state['expanded'] else '▸')
+            self._add_hit(zone, 'toggle', key, t('Show or hide unread messages'), clip)
             x_right -= 24
 
         if state['ok'] is False:
             icon = QRectF(x_right - 20, rect.center().y() - 9, 18, 18)
-            painter.setPen(Qt.NoPen)
+            painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor('#e03e3e'))
             painter.drawEllipse(icon)
             painter.setFont(self._font(12, True))
             painter.setPen(QColor('#ffffff'))
-            painter.drawText(icon, Qt.AlignCenter, '!')
-            self._add_hit(icon, 'open_inbox', key, state['error'] or 'Fout', clip)
+            painter.drawText(icon, Qt.AlignmentFlag.AlignCenter, '!')
+            self._add_hit(icon, 'open_inbox', key, state['error'] or t('Error'), clip)
             x_right -= 24
         elif state['ok']:
             text = str(state['unread'])
             font = self._font(11, True)
             width = max(22, QFontMetrics(font).horizontalAdvance(text) + 14)
             pill = QRectF(x_right - width, rect.center().y() - 9, width, 18)
-            painter.setPen(Qt.NoPen)
+            painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(GMAIL_RED) if state['unread'] else QColor(255, 255, 255, 25))
             painter.drawRoundedRect(pill, 9, 9)
             painter.setFont(font)
             painter.setPen(QColor('#ffffff') if state['unread'] else self._text_color(120))
-            painter.drawText(pill, Qt.AlignCenter, text)
+            painter.drawText(pill, Qt.AlignmentFlag.AlignCenter, text)
             x_right -= width + 6
         elif state['ok'] is None:
             painter.setFont(self._font(12))
             painter.setPen(self._text_color(120))
-            painter.drawText(QRectF(x_right - 24, rect.top(), 22, rect.height()), Qt.AlignCenter, '…')
+            painter.drawText(QRectF(x_right - 24, rect.top(), 22, rect.height()), Qt.AlignmentFlag.AlignCenter, '…')
             x_right -= 26
 
         font = self._font(12.5)
         painter.setFont(font)
         painter.setPen(self._text_color())
         text_rect = QRectF(avatar.right() + 8, rect.top(), max(10, x_right - avatar.right() - 12), rect.height())
-        painter.drawText(text_rect, Qt.AlignLeft | Qt.AlignVCenter,
-                         QFontMetrics(font).elidedText(address, Qt.ElideRight, int(text_rect.width())))
+        painter.drawText(text_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                         QFontMetrics(font).elidedText(address, Qt.TextElideMode.ElideRight, int(text_rect.width())))
 
     def _draw_mail(self, painter, rect, clip, key, message):
         hovered = self._hover is not None and rect.contains(self._hover) and clip.contains(self._hover)
-        painter.setPen(Qt.NoPen)
+        painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(255, 255, 255, 22 if hovered else 9))
         painter.drawRoundedRect(rect, 6, 6)
-        self._add_hit(rect, 'open_mail', (key, message), 'Open dit bericht in Gmail', clip)
+        self._add_hit(rect, 'open_mail', (key, message), t('Read this message'), clip)
 
         right_w = 60
         if hovered:
-            for index, (glyph, kind, tip) in enumerate((('🗑', 'trash', 'Naar prullenbak'),
-                                                         ('✓', 'mark_read', 'Markeer als gelezen'))):
+            for index, (glyph, kind, tip) in enumerate((('🗑', 'trash', t('Move to the bin')),
+                                                         ('✓', 'mark_read', t('Mark as read')))):
                 icon = QRectF(rect.right() - 6 - 26 * (index + 1), rect.center().y() - 13, 26, 26)
                 icon_hover = icon.contains(self._hover)
                 if icon_hover:
-                    painter.setPen(Qt.NoPen)
+                    painter.setPen(Qt.PenStyle.NoPen)
                     painter.setBrush(QColor(255, 255, 255, 40))
                     painter.drawRoundedRect(icon, 6, 6)
                 painter.setFont(self._font(14, False, 'Segoe UI Emoji' if kind == 'trash' else 'Segoe UI Symbol'))
                 painter.setPen(self._text_color(230 if icon_hover else 170))
-                painter.drawText(icon, Qt.AlignCenter, glyph)
+                painter.drawText(icon, Qt.AlignmentFlag.AlignCenter, glyph)
                 self._add_hit(icon, kind, (key, message['uid']), tip, clip)
             right_w = 62
         else:
             painter.setFont(self._font(10.5))
             painter.setPen(self._text_color(130))
-            painter.drawText(QRectF(rect.right() - 62, rect.top() + 5, 56, 16), Qt.AlignRight | Qt.AlignVCenter,
+            painter.drawText(QRectF(rect.right() - 62, rect.top() + 5, 56, 16), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
                              format_mail_date(message['timestamp']))
 
         text_w = int(rect.width() - 16 - right_w)
         sender_font, subject_font = self._font(12, True), self._font(11)
         painter.setFont(sender_font)
         painter.setPen(self._text_color())
-        painter.drawText(QRectF(rect.left() + 8, rect.top() + 3, text_w, 18), Qt.AlignLeft | Qt.AlignVCenter,
-                         QFontMetrics(sender_font).elidedText(message['sender'], Qt.ElideRight, text_w))
+        painter.drawText(QRectF(rect.left() + 8, rect.top() + 3, text_w, 18), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                         QFontMetrics(sender_font).elidedText(message['sender'], Qt.TextElideMode.ElideRight, text_w))
         painter.setFont(subject_font)
         painter.setPen(self._text_color(165))
         painter.drawText(QRectF(rect.left() + 8, rect.top() + 21, rect.width() - 16, 17),
-                         Qt.AlignLeft | Qt.AlignVCenter,
-                         QFontMetrics(subject_font).elidedText(message['subject'], Qt.ElideRight,
+                         Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                         QFontMetrics(subject_font).elidedText(message['subject'], Qt.TextElideMode.ElideRight,
                                                                int(rect.width() - 16)))
 
     def _draw_note(self, painter, rect, text, clip, hit):
         painter.setFont(self._font(11))
         painter.setPen(self._text_color(140))
-        painter.drawText(rect.adjusted(8, 0, 0, 0), Qt.AlignLeft | Qt.AlignVCenter, text)
+        painter.drawText(rect.adjusted(8, 0, 0, 0), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
         if hit:
-            self._add_hit(rect, hit[0], hit[1], 'Open in Gmail', clip)
+            self._add_hit(rect, hit[0], hit[1], t('Open in Gmail'), clip)
 
     # -- een mail lezen ----------------------------------------------------
 
@@ -1096,7 +1203,7 @@ class GmailInboxWidget(DraggableWidget):
         try:
             password = self._account_password(address)
         except Exception:
-            self._reader.update(status='error', error='Wachtwoord kan niet worden gelezen')
+            self._reader.update(status='error', error=t('The password cannot be read'))
         else:
             threading.Thread(target=self._run_fetch_message, args=(address, password, message['uid'], mark_read),
                              name='GmailInboxReader', daemon=True).start()
@@ -1172,17 +1279,17 @@ class GmailInboxWidget(DraggableWidget):
         view.document().setDefaultStyleSheet('a { color: #1a0dab; }' if on_white else 'a { color: #8ab4f8; }')
 
         if reader['status'] == 'loading':
-            view.setHtml('<i>Mail laden…</i>')
+            view.setHtml(f"<i>{t('Loading mail…')}</i>")
         elif reader['status'] == 'error':
-            view.setHtml(f"<p>Kon deze mail niet openen:<br>{html_escape(reader['error'] or 'onbekende fout')}</p>")
+            view.setHtml(f"<p>{t('Could not open this mail:')}<br>{html_escape(reader['error'] or t('Error'))}</p>")
         else:
             note = ''
             if data.get('truncated'):
-                note = '<p><i>Deze mail is erg groot en is ingekort. Gebruik ↗ om hem helemaal in Gmail te lezen.</i></p>'
+                note = f"<p><i>{t('This mail is very large and was shortened. Use ↗ to read all of it in Gmail.')}</i></p>"
             if reader['show_html']:
                 body = sanitize_html(data['html'][:MAX_RENDER_CHARS])
             else:
-                shown = data['text'] if data['text'].strip() else '(Deze mail heeft geen tekst.)'
+                shown = data['text'] if data['text'].strip() else t('(This mail has no text.)')
                 body = text_to_html(shown[:MAX_RENDER_CHARS])
             view.setHtml(note + body)
         view.verticalScrollBar().setValue(0)
@@ -1202,13 +1309,13 @@ class GmailInboxWidget(DraggableWidget):
         symbol_font = self._font(16, False, 'Segoe UI Symbol')
         emoji_font = self._font(14, False, 'Segoe UI Emoji')
 
-        buttons = [('🗑', 'reader_trash', 'Naar prullenbak', emoji_font),
-                   ('↗', 'reader_open', 'Openen in Gmail (browser)', symbol_font)]
+        buttons = [('🗑', 'reader_trash', t('Move to the bin'), emoji_font),
+                   ('↗', 'reader_open', t('Open in Gmail (browser)'), symbol_font)]
         if data is not None and not reader['marked_read']:
-            buttons.append(('✓', 'reader_read', 'Markeer als gelezen', symbol_font))
+            buttons.append(('✓', 'reader_read', t('Mark as read'), symbol_font))
         if data is not None and data['html'] and data['text'].strip():
-            buttons.append(('Aa', 'reader_toggle', 'Wissel tussen opmaak en alleen tekst', self._font(12, True)))
-        buttons.append(('←', 'reader_back', 'Terug naar de lijst', symbol_font))
+            buttons.append(('Aa', 'reader_toggle', t('Switch between formatted and plain text'), self._font(12, True)))
+        buttons.append(('←', 'reader_back', t('Back to the list'), symbol_font))
 
         for index, (glyph, kind, tip, font) in enumerate(buttons):
             if kind == 'reader_back':
@@ -1217,12 +1324,12 @@ class GmailInboxWidget(DraggableWidget):
                 rect = QRectF(self.width() - PAD - 28 * (index + 1), 8, 26, 26)
             hovered = self._hover is not None and rect.contains(self._hover)
             if hovered:
-                painter.setPen(Qt.NoPen)
+                painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(QColor(255, 255, 255, 30))
                 painter.drawRoundedRect(rect, 6, 6)
             painter.setFont(font)
             painter.setPen(self._text_color(235 if hovered else 170))
-            painter.drawText(rect, Qt.AlignCenter, glyph)
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, glyph)
             self._add_hit(rect, kind, None, tip)
         right_edge = self.width() - PAD - 28 * (len(buttons) - 1) - 4
 
@@ -1231,26 +1338,26 @@ class GmailInboxWidget(DraggableWidget):
         title_font = self._font(14, True)
         painter.setFont(title_font)
         painter.setPen(self._text_color())
-        painter.drawText(QRectF(left, 4, max(10, right_edge - left), 24), Qt.AlignLeft | Qt.AlignVCenter,
-                         QFontMetrics(title_font).elidedText(subject, Qt.ElideRight, int(max(10, right_edge - left))))
+        painter.drawText(QRectF(left, 4, max(10, right_edge - left), 24), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                         QFontMetrics(title_font).elidedText(subject, Qt.TextElideMode.ElideRight, int(max(10, right_edge - left))))
 
         account = next((a for a in self.config['accounts'] if a['email'].lower() == reader['key']), None)
         label = account_label(account) if account else ''
         if reader['status'] == 'loading':
-            state_text = 'Laden…'
+            state_text = t('Loading…')
         elif reader['status'] == 'error':
-            state_text = 'Niet geopend'
+            state_text = t('Not opened')
         else:
-            state_text = 'Gemarkeerd als gelezen' if reader['marked_read'] else 'Nog ongelezen'
+            state_text = t('Marked as read') if reader['marked_read'] else t('Still unread')
         painter.setFont(self._font(10))
         painter.setPen(self._text_color(140))
-        painter.drawText(QRectF(left, 26, max(10, right_edge - left), 14), Qt.AlignLeft | Qt.AlignVCenter,
+        painter.drawText(QRectF(left, 26, max(10, right_edge - left), 14), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                          f"{label} · {state_text}" if label else state_text)
 
         # afzender, datum en bijlagen
         top = HEADER_H
         if data:
-            sender = data['sender_name'] or data['sender_addr'] or '(onbekend)'
+            sender = data['sender_name'] or data['sender_addr'] or t('(unknown)')
             address = f"  <{data['sender_addr']}>" if data['sender_name'] and data['sender_addr'] else ''
             when = data['date']
         else:
@@ -1258,9 +1365,9 @@ class GmailInboxWidget(DraggableWidget):
         width = self.width() - 2 * PAD - 4
         painter.setFont(self._font(12, True))
         sender_fm = QFontMetrics(self._font(12, True))
-        sender_text = sender_fm.elidedText(sender, Qt.ElideRight, int(width * 0.6))
+        sender_text = sender_fm.elidedText(sender, Qt.TextElideMode.ElideRight, int(width * 0.6))
         painter.setPen(self._text_color())
-        painter.drawText(QRectF(PAD + 2, top + 2, width, 18), Qt.AlignLeft | Qt.AlignVCenter, sender_text)
+        painter.drawText(QRectF(PAD + 2, top + 2, width, 18), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, sender_text)
         if address:
             used = sender_fm.horizontalAdvance(sender_text)
             small_fm = QFontMetrics(self._font(11))
@@ -1268,21 +1375,22 @@ class GmailInboxWidget(DraggableWidget):
             painter.setPen(self._text_color(130))
             room = int(width - used - 90)
             if room > 40:
-                painter.drawText(QRectF(PAD + 2 + used, top + 2, room, 18), Qt.AlignLeft | Qt.AlignVCenter,
-                                 small_fm.elidedText(address, Qt.ElideRight, room))
+                painter.drawText(QRectF(PAD + 2 + used, top + 2, room, 18), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                                 small_fm.elidedText(address, Qt.TextElideMode.ElideRight, room))
         if when:
             painter.setFont(self._font(10.5))
             painter.setPen(self._text_color(130))
-            painter.drawText(QRectF(PAD + 2, top + 2, width, 18), Qt.AlignRight | Qt.AlignVCenter, when)
+            painter.drawText(QRectF(PAD + 2, top + 2, width, 18), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, when)
         if data and data['attachments']:
             names = ', '.join(a['name'] for a in data['attachments'][:3])
             more = f" +{len(data['attachments']) - 3}" if len(data['attachments']) > 3 else ''
             count = len(data['attachments'])
-            line = f"📎 {count} bijlage{'n' if count != 1 else ''}: {names}{more} (open in Gmail om te downloaden)"
+            kind = t('1 attachment') if count == 1 else t('{count} attachments', count=count)
+            line = f"📎 {kind}: {names}{more} ({t('open in Gmail to download')})"
             painter.setFont(self._font(10.5, False, 'Segoe UI Emoji'))
             painter.setPen(self._text_color(150))
-            painter.drawText(QRectF(PAD + 2, top + 21, width, 16), Qt.AlignLeft | Qt.AlignVCenter,
-                             QFontMetrics(self._font(10.5, False, 'Segoe UI Emoji')).elidedText(line, Qt.ElideRight, int(width)))
+            painter.drawText(QRectF(PAD + 2, top + 21, width, 16), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                             QFontMetrics(self._font(10.5, False, 'Segoe UI Emoji')).elidedText(line, Qt.TextElideMode.ElideRight, int(width)))
 
     # -- muis -------------------------------------------------------------
 
@@ -1293,15 +1401,15 @@ class GmailInboxWidget(DraggableWidget):
         return None
 
     def mousePressEvent(self, event):
-        if event.button() == Qt.LeftButton:
-            self._press_global = event.globalPos()
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._press_global = event.globalPosition().toPoint()
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
         self._hover = QPointF(event.pos())
         if not (self.dragging or self.resizing):
             hit = self._hit_at(event.pos())
-            self.setCursor(Qt.PointingHandCursor if hit else Qt.OpenHandCursor)
+            self.setCursor(Qt.CursorShape.PointingHandCursor if hit else Qt.CursorShape.OpenHandCursor)
             self.setToolTip(hit[2] if hit else '')
         super().mouseMoveEvent(event)
         self.update()
@@ -1318,8 +1426,8 @@ class GmailInboxWidget(DraggableWidget):
         self.update()
 
     def mouseReleaseEvent(self, event):
-        was_click = (event.button() == Qt.LeftButton and self._press_global is not None and
-                     (event.globalPos() - self._press_global).manhattanLength() < 5 and not self.resizing)
+        was_click = (event.button() == Qt.MouseButton.LeftButton and self._press_global is not None and
+                     (event.globalPosition().toPoint() - self._press_global).manhattanLength() < 5 and not self.resizing)
         self._press_global = None
         super().mouseReleaseEvent(event)
         if was_click:
@@ -1377,7 +1485,8 @@ class AccountDialog(QDialog):
 
     def __init__(self, parent=None, address='', existing=(), name=''):
         super().__init__(parent)
-        self.setWindowTitle('Gmail-account')
+        style_window(self)
+        self.setWindowTitle(t('Gmail account'))
         self.existing = {e.lower() for e in existing}
         self.editing = bool(address)
 
@@ -1385,40 +1494,44 @@ class AccountDialog(QDialog):
         form = QFormLayout()
         self.address_edit = QLineEdit(address)
         self.address_edit.setReadOnly(self.editing)
-        form.addRow('E-mailadres:', self.address_edit)
+        form.addRow(t('Email address:'), self.address_edit)
         self.name_edit = QLineEdit(name)
-        self.name_edit.setPlaceholderText('bijv. Privé, Werk, Kaasdagboek')
-        form.addRow('Naam in de widget:', self.name_edit)
+        self.name_edit.setPlaceholderText(t('e.g. Private, Work'))
+        form.addRow(t('Name in the widget:'), self.name_edit)
         self.password_edit = QLineEdit()
-        self.password_edit.setEchoMode(QLineEdit.Password)
-        self.password_edit.setPlaceholderText('leeg laten = ongewijzigd' if self.editing else 'xxxx xxxx xxxx xxxx')
-        form.addRow('App-wachtwoord:', self.password_edit)
+        self.password_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.password_edit.setPlaceholderText(t('leave empty = unchanged') if self.editing else 'xxxx xxxx xxxx xxxx')
+        form.addRow(t('App password:'), self.password_edit)
         layout.addLayout(form)
 
-        hint = QLabel('De widget toont alleen deze naam; het e-mailadres blijft verborgen. '
-                      'Zonder naam zie je het adres.')
+        hint = QLabel(t('The widget shows only this name; the email address stays hidden. '
+                        'Without a name you see the address.'))
         hint.setWordWrap(True)
         layout.addWidget(hint)
 
-        link = QLabel(f'<a href="{APP_PASSWORD_URL}">App-wachtwoord aanmaken bij Google</a> '
-                      '(tweestapsverificatie moet aan staan)')
-        link.setOpenExternalLinks(True)
-        link.setWordWrap(True)
-        layout.addWidget(link)
+        help_link = QLabel(f"{link(APP_PASSWORD_URL, t('Create an app password at Google'))} "
+                           f"({t('two-step verification must be on')})")
+        help_link.setOpenExternalLinks(True)
+        help_link.setWordWrap(True)
+        layout.addWidget(help_link)
 
         self.result_label = QLabel('')
         self.result_label.setWordWrap(True)
         layout.addWidget(self.result_label)
 
         buttons = QHBoxLayout()
-        test_button = QPushButton('Testen')
+        test_button = QPushButton(t('Test'))
         test_button.clicked.connect(self.test_login)
-        ok_button = QPushButton('Opslaan')
+        ok_button = QPushButton(t('Save'))
+        ok_button.setObjectName('primary')
         ok_button.clicked.connect(self.accept_if_valid)
-        cancel_button = QPushButton('Annuleren')
+        cancel_button = QPushButton(t('Cancel'))
         cancel_button.clicked.connect(self.reject)
-        for button in (test_button, ok_button, cancel_button):
-            buttons.addWidget(button)
+        buttons.addWidget(test_button)
+        buttons.addStretch()
+        buttons.addWidget(cancel_button)
+        buttons.addWidget(ok_button)
+        ok_button.setDefault(True)
         layout.addLayout(buttons)
 
     def values(self):
@@ -1430,11 +1543,11 @@ class AccountDialog(QDialog):
     def _validate(self, need_password=True):
         address, password = self.values()
         if '@' not in address or ' ' in address:
-            return 'Vul een geldig e-mailadres in.'
+            return t('Enter a valid email address.')
         if not self.editing and address.lower() in self.existing:
-            return 'Dit account staat er al in.'
+            return t('This account is already in the list.')
         if need_password and not password:
-            return 'Vul het app-wachtwoord in.'
+            return t('Enter the app password.')
         return None
 
     def test_login(self):
@@ -1443,13 +1556,13 @@ class AccountDialog(QDialog):
             self.result_label.setText(problem)
             return
         address, password = self.values()
-        QApplication.setOverrideCursor(Qt.WaitCursor)
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             result = fetch_account(address, password, 1)
         finally:
             QApplication.restoreOverrideCursor()
         if result['ok']:
-            self.result_label.setText(f"Gelukt: {result['unread']} ongelezen in de inbox.")
+            self.result_label.setText(t('It works: {count} unread in the inbox.', count=result['unread']))
         else:
             self.result_label.setText(result['error'])
 
@@ -1475,116 +1588,79 @@ class GmailSettingsDialog(WidgetSettingsDialog):
         self._ensure_accounts()
         config = self.widget.config
 
-        accounts_group = QGroupBox('Gmail-accounts')
-        accounts_layout = QVBoxLayout()
+        form = self.form_section(layout, t('Gmail accounts'))
         self.account_list = QListWidget()
-        self.account_list.setMinimumHeight(120)
-        accounts_layout.addWidget(self.account_list)
+        self.account_list.setFixedHeight(110)
+        form.addRow(self.account_list)
         row = QHBoxLayout()
-        for text, handler in (('Toevoegen…', self.add_account), ('Bewerken…', self.edit_account),
-                              ('Verwijderen', self.remove_account)):
+        for text, handler in ((t('Add…'), self.add_account), (t('Edit…'), self.edit_account),
+                              (t('Remove'), self.remove_account)):
             button = QPushButton(text)
+            button.setAutoDefault(False)
             button.clicked.connect(handler)
             row.addWidget(button)
-        accounts_layout.addLayout(row)
-        accounts_group.setLayout(accounts_layout)
-        layout.addWidget(accounts_group)
+        form.addRow(row)
         self._refresh_list()
 
-        behavior_group = QGroupBox('Controleren')
-        behavior_layout = QVBoxLayout()
-        row = QHBoxLayout()
-        row.addWidget(QLabel('Controleer elke:'))
-        self.update_interval = QDoubleSpinBox()
+        form = self.form_section(layout, t('Checking'))
+        self.update_interval = QSpinBox()
         self.update_interval.setRange(1, 120)
-        self.update_interval.setDecimals(0)
         self.update_interval.setSuffix(' min')
-        self.update_interval.setValue(float(config.get('check_interval_minutes', 2)))
-        row.addWidget(self.update_interval)
-        behavior_layout.addLayout(row)
+        self.update_interval.setValue(int(config.get('check_interval_minutes', 2)))
+        form.addRow(t('Check every:'), self.update_interval)
 
-        row = QHBoxLayout()
-        row.addWidget(QLabel('Ongelezen berichten per account in lijst:'))
         self.max_messages = QSpinBox()
         self.max_messages.setRange(1, 20)
         self.max_messages.setValue(int(config.get('max_messages', 5)))
-        row.addWidget(self.max_messages)
-        behavior_layout.addLayout(row)
+        form.addRow(t('Unread messages per account in the list:'), self.max_messages)
 
-        self.mark_read_check = QCheckBox('Mail als gelezen markeren zodra ik hem open')
-        self.mark_read_check.setToolTip('Uit: de mail blijft ongelezen tot je zelf op ✓ drukt.')
+        self.mark_read_check = QCheckBox(t('Mark a mail as read as soon as I open it'))
+        self.mark_read_check.setToolTip(t('Off: the mail stays unread until you press ✓ yourself.'))
         self.mark_read_check.setChecked(bool(config.get('mark_read_on_open', True)))
-        behavior_layout.addWidget(self.mark_read_check)
+        form.addRow(self.mark_read_check)
 
-        behavior_group.setLayout(behavior_layout)
-        layout.addWidget(behavior_group)
-
-        sound_group = QGroupBox('Geluid bij nieuwe mail')
-        sound_layout = QVBoxLayout()
-        self.sound_check = QCheckBox('Geluid afspelen')
+        form = self.form_section(layout, t('Sound for new mail'))
+        self.sound_check = QCheckBox(t('Play a sound'))
         self.sound_check.setChecked(bool(config.get('notify_sound', True)))
-        sound_layout.addWidget(self.sound_check)
-
+        form.addRow(self.sound_check)
         row = QHBoxLayout()
         self.sound_combo = QComboBox()
-        self.sound_combo.addItem('Windows-pieptoon', '')
+        self.sound_combo.addItem(t('Windows beep'), '')
         for name, path in list_windows_sounds():
             self.sound_combo.addItem(name, path)
         self._select_sound(config.get('sound_file', ''))
         self.sound_combo.currentIndexChanged.connect(self.play_sound)  # meteen horen hoe het klinkt
         row.addWidget(self.sound_combo, 1)
-        browse_button = QPushButton('Eigen bestand…')
-        browse_button.clicked.connect(self.browse_sound)
-        row.addWidget(browse_button)
-        play_button = QPushButton('▶ Afspelen')
-        play_button.clicked.connect(self.play_sound)
-        row.addWidget(play_button)
-        sound_layout.addLayout(row)
-        sound_group.setLayout(sound_layout)
-        layout.addWidget(sound_group)
+        for text, handler in ((t('Own file…'), self.browse_sound), (t('▶ Play'), self.play_sound)):
+            button = QPushButton(text)
+            button.setAutoDefault(False)
+            button.clicked.connect(handler)
+            row.addWidget(button)
+        form.addRow(row)
 
     def add_custom_section(self, layout):
         config = self.widget.config
-        look_group = QGroupBox('Uiterlijk')
-        look_layout = QVBoxLayout()
-
-        row = QHBoxLayout()
-        row.addWidget(QLabel('Achtergrond dekking (%):'))
+        form = self.form_section(layout, t('Appearance'))
         self.bg_opacity = QSpinBox()
         self.bg_opacity.setRange(10, 100)
+        self.bg_opacity.setSuffix(' %')
         self.bg_opacity.setValue(int(config.get('bg_opacity', 100)))
-        row.addWidget(self.bg_opacity)
-        look_layout.addLayout(row)
-
-        row = QHBoxLayout()
-        row.addWidget(QLabel('Tekstkleur:'))
-        self.color_button = QPushButton()
-        self.color_button.setStyleSheet(f"background-color: {config.get('color', '#ffffff')};")
-        self.color_button.clicked.connect(self.choose_color)
-        row.addWidget(self.color_button)
-        look_layout.addLayout(row)
-
-        look_group.setLayout(look_layout)
-        layout.addWidget(look_group)
-
-    def choose_color(self):
-        color = QColorDialog.getColor(QColor(self.widget.config.get('color', '#ffffff')))
-        if color.isValid():
-            self.color_button.setStyleSheet(f"background-color: {color.name()};")
-            self.widget.config['color'] = color.name()
+        form.addRow(t('Background opacity:'), self.bg_opacity)
+        self.color_button = ColorButton(config.get('color', '#ffffff'))
+        form.addRow(t('Text color:'), self.color_button)
 
     # -- geluid -----------------------------------------------------------
 
     def _select_sound(self, path):
         index = self.sound_combo.findData(path)
         if index < 0:  # een eigen bestand dat niet in de Windows-lijst staat
-            self.sound_combo.addItem(f"{os.path.basename(path)} (eigen bestand)", path)
+            self.sound_combo.addItem(t('{name} (own file)', name=os.path.basename(path)), path)
             index = self.sound_combo.count() - 1
         self.sound_combo.setCurrentIndex(index)
 
     def browse_sound(self):
         start = os.path.dirname(self.sound_combo.currentData() or '') or WINDOWS_MEDIA_DIR
-        path, _ = QFileDialog.getOpenFileName(self, 'Kies een geluid (.wav)', start, 'Geluiden (*.wav)')
+        path, _ = QFileDialog.getOpenFileName(self, t('Choose a sound (.wav)'), start, t('Sounds') + ' (*.wav)')
         if path:
             self._select_sound(os.path.normpath(path))
 
@@ -1600,7 +1676,7 @@ class GmailSettingsDialog(WidgetSettingsDialog):
 
     def add_account(self):
         dialog = AccountDialog(self, existing=[a['email'] for a in self.accounts])
-        if dialog.exec_():
+        if dialog.exec():
             address, password = dialog.values()
             self.accounts.append({'email': address, 'name': dialog.display_name(),
                                   'password': encrypt_password(password.replace(' ', ''))})
@@ -1612,7 +1688,7 @@ class GmailSettingsDialog(WidgetSettingsDialog):
             return
         account = self.accounts[row]
         dialog = AccountDialog(self, address=account['email'], name=account.get('name', ''))
-        if dialog.exec_():
+        if dialog.exec():
             _, password = dialog.values()
             account['name'] = dialog.display_name()
             if password:
@@ -1625,14 +1701,12 @@ class GmailSettingsDialog(WidgetSettingsDialog):
         if row < 0:
             return
         address = account_label(self.accounts[row])
-        if QMessageBox.question(self, 'Account verwijderen', f'{address} uit de widget verwijderen?',
-                                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes:
+        if QMessageBox.question(self, t('Remove account'), t('Remove {name} from the widget?', name=address),
+                                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
             del self.accounts[row]
             self._refresh_list()
 
     def get_config(self):
-        # Bewust zonder super().get_config(): die leest de kleur uit de
-        # QPalette van de knop, wat na setStyleSheet() de verkeerde waarde geeft.
         return {
             'accounts': self.accounts,
             'check_interval_minutes': int(self.update_interval.value()),
@@ -1641,15 +1715,9 @@ class GmailSettingsDialog(WidgetSettingsDialog):
             'notify_sound': self.sound_check.isChecked(),
             'sound_file': self.sound_combo.currentData() or '',
             'bg_opacity': self.bg_opacity.value(),
-            'color': self.widget.config.get('color', '#ffffff'),
+            'color': self.color_button.color(),
         }
 
 
 # Important: The class must be named 'Widget' for the loader to recognize it
 Widget = GmailInboxWidget
-
-if __name__ == "__main__":
-    app = QApplication(sys.argv)
-    widget = Widget()
-    widget.show()
-    sys.exit(app.exec_())

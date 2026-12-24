@@ -15,7 +15,6 @@
 
 import sys
 import os
-from pathlib import Path
 
 # Configureer embedded Python als we in een PyInstaller executable zijn
 if getattr(sys, 'frozen', False):
@@ -73,51 +72,32 @@ os.environ.setdefault(
 # en daar lekte bij elke keer wat geheugen: ruim 400 MB per uur.
 os.environ.setdefault('QT_QUICK_BACKEND', 'software')
 
-# Zorgen dat QT plugins correct worden gevonden in frozen executable
-if getattr(sys, 'frozen', False):
-    os.environ['QT_QPA_PLATFORM_PLUGIN_PATH'] = os.path.join(sys._MEIPASS, 'platforms')
-
-    # QtWebEngine (gebruikt door de ESP32 Web Dashboard widget) heeft veel
-    # eigen DLL-afhankelijkheden (Chromium-gebaseerd) die niet altijd
-    # betrouwbaar gevonden worden via PyQt5's eigen PATH-gebaseerde
-    # zelfdetectie (find_qt() in PyQt5/__init__.py) wanneer Qt5/bin genest
-    # onder '_internal' staat, zoals in een onedir-build van PyInstaller
-    # 6.x+. os.add_dll_directory() registreert de map expliciet en
-    # betrouwbaar bij de Windows DLL-loader, ongeacht PATH-timing.
-    if hasattr(os, 'add_dll_directory'):
-        _qt5_bin_candidates = [
-            os.path.join(base_dir, "PyQt5", "Qt5", "bin"),
-        ]
-        if _meipass:
-            _qt5_bin_candidates.append(os.path.join(_meipass, "PyQt5", "Qt5", "bin"))
-        for _qt5_bin in _qt5_bin_candidates:
-            if os.path.isdir(_qt5_bin):
-                try:
-                    os.add_dll_directory(_qt5_bin)
-                except OSError:
-                    pass
+# Qt 6 schaalt standaard alles mee met de schermschaal van Windows (125%, 150%, ...). Alle
+# bewaarde plaatsen en maten van widgets zijn in echte pixels; met die schaling zouden ze
+# verspringen en groter worden. De vensters van de app schalen zelf mee (src/gui/theme.py).
+os.environ.setdefault('QT_ENABLE_HIGHDPI_SCALING', '0')
 
 import traceback
-from PyQt5.QtWidgets import QApplication, QMessageBox
-from PyQt5.QtGui import QIcon
-from PyQt5.QtCore import QLockFile, Qt
+from PyQt6.QtWidgets import QApplication, QMessageBox
+from PyQt6.QtCore import QLockFile, Qt
 from src.core.overlay import Overlay
-from src.config import APP_NAME
+from src.config import APP_NAME, app_data_dir
 from src.core.tray_icon import SystemTrayIcon
+from src.gui.theme import app_icon, prepare_application
+from src.utils.i18n import AUTO, set_language, tr
 from src.utils.settings import Settings
 from src.utils.logger import setup_logger
-from src.utils.widget_loader import WidgetManager
 
 # Moet gezet worden VÓÓRDAT er ergens een QApplication-instantie wordt
 # aangemaakt (dus hier, op module-niveau, vóór main() draait). Widgets
 # worden pas ná het aanmaken van de QApplication dynamisch geladen, dus we
-# kunnen niet wachten tot een widget PyQt5.QtWebEngineWidgets zelf
+# kunnen niet wachten tot een widget PyQt6.QtWebEngineWidgets zelf
 # importeert - dan is het al te laat en faalt die import met:
-# "QtWebEngineWidgets must be imported or Qt.AA_ShareOpenGLContexts must be
+# "QtWebEngineWidgets must be imported or Qt.ApplicationAttribute.AA_ShareOpenGLContexts must be
 # set before a QCoreApplication instance is created". Dit trof de ESP32
 # Web Dashboard widget, die QtWebEngineWidgets pas laadt op het moment dat
 # hij wordt geactiveerd.
-QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
+QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
 
 _logger = None  # wordt gezet in main(), gebruikt door de excepthook
 
@@ -133,7 +113,7 @@ def _show_fatal_error(message):
     """Toon een zichtbare foutmelding i.p.v. dat de app stil verdwijnt."""
     try:
         app = QApplication.instance() or QApplication(sys.argv)
-        QMessageBox.critical(None, f"{APP_NAME} - Fout", message)
+        QMessageBox.critical(None, f"{APP_NAME} - {tr('Error')}", message)
     except Exception:
         # Als zelfs Qt niet meer werkt, val terug op een print zodat er in
         # ieder geval iets zichtbaar is als de app vanuit een console draait.
@@ -179,13 +159,14 @@ def _handle_uncaught_exception(exc_type, exc_value, exc_traceback):
         return
     _notified_error_signatures.add(signature)
 
-    _show_fatal_error(
-        "Er is een onverwachte fout opgetreden.\n\n"
-        f"{exc_value}\n\n"
-        "De applicatie blijft actief; deze melding verschijnt niet opnieuw voor "
-        "dezelfde fout. Details zijn te vinden in het logbestand "
-        "(%APPDATA%\\Imolia Desktop Customizer\\logs\\app.log)."
-    )
+    _show_fatal_error(tr(
+        'An unexpected error occurred.\n\n{error}\n\nThe program keeps running; this message is shown only '
+        'once for the same error. You can find details in the log file:\n{log}',
+        error=exc_value, log=_log_path()))
+
+
+def _log_path():
+    return os.path.join(app_data_dir(), 'logs', 'app.log')
 
 
 def acquire_instance_lock(path=None):
@@ -196,7 +177,7 @@ def acquire_instance_lock(path=None):
     Blijft er na een crash een lockbestand achter, dan herkent QLockFile dat.
     """
     if path is None:
-        folder = os.path.join(os.getenv('APPDATA') or os.path.expanduser('~'), APP_NAME)
+        folder = app_data_dir()
         os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, 'app.lock')
     lock = QLockFile(path)
@@ -205,7 +186,7 @@ def acquire_instance_lock(path=None):
         return lock, True
     # Alleen weigeren als er echt een ander exemplaar draait, niet als het
     # lockbestand om een andere reden (bv. rechten) niet gemaakt kan worden.
-    return lock, lock.error() != QLockFile.LockFailedError
+    return lock, lock.error() != QLockFile.LockError.LockFailedError
 
 
 def main():
@@ -218,18 +199,23 @@ def main():
     app.setApplicationName(APP_NAME)
     app.setApplicationDisplayName(APP_NAME)
     app.setQuitOnLastWindowClosed(False)
+    prepare_application(app)
 
     # Setup logger
     logger = setup_logger()
     _logger = logger
+
+    # Load settings (for application-wide settings, not widget-specific)
+    settings = Settings()
+    set_language(settings.get('language', AUTO))
 
     instance_lock, may_start = acquire_instance_lock()  # variabele bewaren: anders vervalt de lock
     if not may_start:
         logger.warning("Er draait al een exemplaar; dit exemplaar stopt")
         QMessageBox.information(
             None, APP_NAME,
-            f"{APP_NAME} draait al.\n\nJe vindt het icoon in het systeemvak, naast de klok "
-            "(mogelijk achter het pijltje ^).")
+            tr('{app} is already running.\n\nYou can find its icon in the system tray, next to the clock '
+               '(perhaps behind the ^ arrow).', app=APP_NAME))
         sys.exit(0)
 
     logger.info("Applicatie wordt gestart")
@@ -249,38 +235,21 @@ def main():
         logger.info(f"Applicatie draait als Python script")
 
     try:
-        # Load settings (for application-wide settings, not widget-specific)
-        settings = Settings()
-
         # Create and show overlay
         overlay = Overlay(settings)
         overlay.initUI()
         overlay.show()  # Make the overlay visible by default
 
-        # Create system tray icon. Zoek zowel naast base_dir als onder
-        # sys._MEIPASS: in een onedir-build van PyInstaller 6.x+ staan
-        # gebundelde datas (zoals 'resources') onder een '_internal'-submap,
-        # niet los naast de exe.
-        icon_candidates = [os.path.join(base_dir, "resources", "icons", "tray_icon.ico")]
-        meipass = getattr(sys, '_MEIPASS', None)
-        if meipass:
-            icon_candidates.append(os.path.join(meipass, "resources", "icons", "tray_icon.ico"))
-        icon_path = next((p for p in icon_candidates if os.path.exists(p)), icon_candidates[0])
-        if not os.path.exists(icon_path):
-            logger.warning(f"Tray icoon niet gevonden op: {icon_path}")
-        tray_icon = SystemTrayIcon(QIcon(icon_path), overlay, settings)
+        tray_icon = SystemTrayIcon(app_icon(), overlay, settings)
         tray_icon.show()
     except Exception:
         logger.exception("Fout tijdens opstarten van de applicatie")
-        _show_fatal_error(
-            "De applicatie kon niet worden gestart.\n\n"
-            "Details zijn te vinden in het logbestand "
-            "(%APPDATA%\\Imolia Desktop Customizer\\logs\\app.log)."
-        )
+        _show_fatal_error(tr(
+            'The program could not be started.\n\nYou can find details in the log file:\n{log}', log=_log_path()))
         sys.exit(1)
 
     # Start the application
-    sys.exit(app.exec_())
+    sys.exit(app.exec())
 
 if __name__ == "__main__":
     main()

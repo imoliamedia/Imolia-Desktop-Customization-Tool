@@ -23,8 +23,8 @@ systemen configureren (naam + IP-adres of URL) en ertussen wisselen via de
 dropdown bovenaan.
 
 Dependencies:
-PyQt5==5.15.6
-PyQtWebEngine==5.15.6
+PyQt6>=6.5
+PyQt6-WebEngine>=6.5
 
 """
 
@@ -34,22 +34,42 @@ import logging
 
 logger = logging.getLogger('DesktopCustomizer.ESP32WebDashboard')
 
-from PyQt5.QtWidgets import (QVBoxLayout, QHBoxLayout, QComboBox, QPushButton,
-                             QLineEdit, QLabel, QDialog, QFormLayout, QGroupBox)
-from PyQt5.QtCore import Qt, QUrl, QEvent, QPointF
-from PyQt5.QtGui import QMouseEvent
+from PyQt6.QtCore import QEvent, QPointF, QUrl, Qt
+from PyQt6.QtGui import QMouseEvent
+from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout
 # Probeer QtWebEngine te importeren met foutafhandeling
 try:
-    from PyQt5.QtWebEngineWidgets import QWebEngineView
+    from PyQt6.QtWebEngineWidgets import QWebEngineView
     HAS_WEBENGINE = True
 except ImportError as e:
     HAS_WEBENGINE = False
     # De volledige foutmelding loggen (niet alleen "ontbreekt") is belangrijk:
     # dit kan ook een DLL-laadfout zijn terwijl PyQtWebEngine wél
     # geïnstalleerd is (bv. in een gepackagede executable).
-    logger.error(f"PyQt5.QtWebEngineWidgets kon niet geladen worden: {e}")
+    logger.error(f"PyQt6.QtWebEngineWidgets kon niet geladen worden: {e}")
 
 from src.utils.draggable_widget import DraggableWidget, WidgetSettingsDialog
+from src.utils.i18n import translator
+
+WIDGET_NAME = {'en': 'Web dashboard', 'nl': 'Webdashboard'}
+WIDGET_DESCRIPTION = {'en': 'Shows the web page of a device in your home, such as an ESP32 or a printer.',
+                      'nl': 'Toont de webpagina van een toestel in huis, zoals een ESP32 of een printer.'}
+WIDGET_ICON = '📡'
+
+t = translator(nl={
+    'Device:': 'Toestel:',
+    'Reload': 'Herlaad',
+    'The web view is not available: PyQt6-WebEngine is missing.': 'De webweergave is niet beschikbaar: PyQt6-WebEngine ontbreekt.',
+    'No devices yet': 'Nog geen toestellen',
+    'Add one in the settings of this widget (name and local IP address).': 'Voeg er een toe in de instellingen van deze widget (naam en lokaal IP-adres).',
+    'Devices': 'Toestellen',
+    'Add': 'Toevoegen',
+    'Remove': 'Verwijderen',
+    'Name:': 'Naam:',
+    'e.g. 192.168.1.50': 'bv. 192.168.1.50',
+    'IP address:': 'IP-adres:',
+    'New device': 'Nieuw toestel',
+})
 
 # Gebaseerd op de eigen bestandsnaam (niet een vaste string!) zodat je dit
 # widget-bestand kan kopiëren onder een andere naam om meerdere,
@@ -121,11 +141,11 @@ class ESP32WebDashboardWidget(DraggableWidget):
         self.system_selector = QComboBox()
         self.update_system_selector()
         self.system_selector.currentIndexChanged.connect(self.change_system)
-        controls_layout.addWidget(QLabel("Systeem:"))
+        controls_layout.addWidget(QLabel(t('Device:')))
         controls_layout.addWidget(self.system_selector)
 
         # Reload button
-        reload_button = QPushButton("Herlaad")
+        reload_button = QPushButton(t('Reload'))
         reload_button.clicked.connect(self.reload_page)
         controls_layout.addWidget(reload_button)
 
@@ -134,7 +154,7 @@ class ESP32WebDashboardWidget(DraggableWidget):
         # WebEngineView voor de webinterface (indien beschikbaar)
         if HAS_WEBENGINE:
             self.web_view = QWebEngineView()
-            self.web_view.setContextMenuPolicy(Qt.NoContextMenu)  # Contextmenu uitschakelen
+            self.web_view.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)  # Contextmenu uitschakelen
             # De webweergave vangt alle muisklikken zelf af (nodig om
             # knoppen/links op de webpagina te kunnen bedienen), waardoor
             # je de widget anders alleen via de smalle bovenbalk kon
@@ -145,8 +165,8 @@ class ESP32WebDashboardWidget(DraggableWidget):
             layout.addWidget(self.web_view)
         else:
             # Fallback als WebEngine niet beschikbaar is
-            self.web_view = QLabel("QtWebEngine is niet geïnstalleerd.\nInstalleer PyQtWebEngine==5.15.6 met pip.")
-            self.web_view.setAlignment(Qt.AlignCenter)
+            self.web_view = QLabel(t('The web view is not available: PyQt6-WebEngine is missing.'))
+            self.web_view.setAlignment(Qt.AlignmentFlag.AlignCenter)
             self.web_view.setStyleSheet("background-color: #f0f0f0; padding: 20px; font-size: 14px;")
             layout.addWidget(self.web_view)
 
@@ -171,22 +191,22 @@ class ESP32WebDashboardWidget(DraggableWidget):
         Zonder Alt gebeurt hier niets en werkt de webpagina zoals gewoonlijk.
         """
         if HAS_WEBENGINE and obj is self.web_view and event.type() in (
-            QEvent.MouseButtonPress, QEvent.MouseMove, QEvent.MouseButtonRelease
+            QEvent.Type.MouseButtonPress, QEvent.Type.MouseMove, QEvent.Type.MouseButtonRelease
         ):
-            if event.type() == QEvent.MouseButtonPress and event.modifiers() & Qt.AltModifier:
+            if event.type() == QEvent.Type.MouseButtonPress and event.modifiers() & Qt.KeyboardModifier.AltModifier:
                 self._alt_dragging_from_webview = True
 
             if self._alt_dragging_from_webview:
-                local_pos = QPointF(self.mapFromGlobal(event.globalPos()))
+                local_pos = QPointF(self.mapFromGlobal(event.globalPosition().toPoint()))
                 translated = QMouseEvent(
-                    event.type(), local_pos, QPointF(event.globalPos()),
+                    event.type(), local_pos, QPointF(event.globalPosition().toPoint()),
                     event.button(), event.buttons(), event.modifiers()
                 )
-                if event.type() == QEvent.MouseButtonPress:
+                if event.type() == QEvent.Type.MouseButtonPress:
                     self.mousePressEvent(translated)
-                elif event.type() == QEvent.MouseMove:
+                elif event.type() == QEvent.Type.MouseMove:
                     self.mouseMoveEvent(translated)
-                elif event.type() == QEvent.MouseButtonRelease:
+                elif event.type() == QEvent.Type.MouseButtonRelease:
                     self.mouseReleaseEvent(translated)
                     self._alt_dragging_from_webview = False
                 return True  # Niet ook nog eens door de webpagina laten verwerken
@@ -195,9 +215,13 @@ class ESP32WebDashboardWidget(DraggableWidget):
 
     def update_system_selector(self):
         """Update de systeem selector met de beschikbare systemen"""
+        # Zonder blockSignals springt de keuze tijdens het vullen terug naar het eerste systeem.
+        self.system_selector.blockSignals(True)
         self.system_selector.clear()
         for system in self.systems:
             self.system_selector.addItem(system['name'])
+        self.system_selector.setCurrentIndex(self.config.get('current_system', 0))
+        self.system_selector.blockSignals(False)
 
     def change_system(self, index):
         """Wissel naar een ander systeem"""
@@ -211,9 +235,10 @@ class ESP32WebDashboardWidget(DraggableWidget):
         if not self.systems:
             # Toon een bericht als er geen systemen zijn geconfigureerd
             if HAS_WEBENGINE:
-                self.web_view.setHtml("<html><body><h2>Geen systemen geconfigureerd</h2><p>Gebruik de instellingen om een systeem toe te voegen (naam + lokaal IP-adres).</p></body></html>")
-            else:
-                self.web_view.setText("Geen systemen geconfigureerd.\nGebruik de instellingen om een systeem toe te voegen.")
+                self.web_view.setHtml(
+                    '<body style="font-family: Segoe UI, sans-serif; margin: 2em">'
+                    f"<h2>{t('No devices yet')}</h2>"
+                    f"<p>{t('Add one in the settings of this widget (name and local IP address).')}</p></body>")
             return
 
         current_index = self.config.get('current_system', 0)
@@ -236,17 +261,12 @@ class ESP32WebDashboardWidget(DraggableWidget):
 
         if HAS_WEBENGINE:
             self.web_view.load(QUrl(url))
-        else:
-            self.web_view.setText(f"Zou {system['name']} laden van {url}\nInstaleer PyQtWebEngine==5.15.6 voor weergave.")
 
     def reload_page(self):
         """Herlaad de huidige pagina"""
         if HAS_WEBENGINE:
-            self.web_view.reload()
+            self.load_current_system()  # niet reload(): dat herhaalt een mislukte foutpagina
             logger.info("Pagina herladen")
-        else:
-            # Herlaad de huidige systeem info voor het label
-            self.load_current_system()
 
     def resizeEvent(self, event):
         """Verwerk resize event en sla nieuwe afmetingen op"""
@@ -270,139 +290,89 @@ class ESP32WebDashboardWidget(DraggableWidget):
 
     def openSettings(self):
         """Open instellingen dialoog"""
-        dialog = ESP32WebDashboardSettingsDialog(self)
-        if dialog.exec_():
-            new_config = dialog.get_config()
-            self.updateConfig(new_config)
+        ESP32WebDashboardSettingsDialog(self).exec()
 
 
 class ESP32WebDashboardSettingsDialog(WidgetSettingsDialog):
-    def __init__(self, widget, parent=None):
-        super().__init__(widget, parent)
-        self.setWindowTitle("ESP32 Web Dashboard Instellingen")
-        self.resize(500, 400)
+    def add_behavior_section(self, layout):
+        pass  # de webpagina ververst zichzelf
 
     def add_custom_section(self, layout):
-        # Maak een gekloonde kopie van de systemen voor bewerking
-        self.systems = list(self.widget.systems)
+        # Een eigen kopie, zodat Annuleren echt niets wijzigt.
+        self.systems = [dict(system) for system in self.widget.systems]
 
-        # Systemen groep
-        systems_group = QGroupBox("Systemen")
-        systems_layout = QVBoxLayout()
-
-        # Formulier voor systeem details - deze velden moeten al bestaan
-        # vóórdat update_systems_list() hieronder wordt aangeroepen, want
-        # die schakelt ze in/uit op basis van of er systemen zijn.
-        system_form = QFormLayout()
+        form = self.form_section(layout, t('Devices'))
+        row = QHBoxLayout()
+        self.systems_list = QComboBox()
+        self.systems_list.setMinimumWidth(200)
+        row.addWidget(self.systems_list, 1)
+        add_button = QPushButton(t('Add'))
+        add_button.clicked.connect(self.add_system)
+        row.addWidget(add_button)
+        self.delete_button = QPushButton(t('Remove'))
+        self.delete_button.clicked.connect(self.delete_system)
+        row.addWidget(self.delete_button)
+        for button in (add_button, self.delete_button):
+            button.setAutoDefault(False)
+        form.addRow(row)
 
         self.system_name = QLineEdit()
-        system_form.addRow("Systeemnaam:", self.system_name)
-
+        self.system_name.setMinimumWidth(240)
+        form.addRow(t('Name:'), self.system_name)
         self.system_ip = QLineEdit()
-        self.system_ip.setPlaceholderText("bv. 192.168.1.50 of 192.168.1.50:80")
-        system_form.addRow("IP-adres:", self.system_ip)
+        self.system_ip.setMinimumWidth(240)
+        self.system_ip.setPlaceholderText(t('e.g. 192.168.1.50'))
+        form.addRow(t('IP address:'), self.system_ip)
 
-        # Lijst van systemen
-        self.systems_list = QComboBox()
-        self.update_systems_list()
-        systems_layout.addWidget(self.systems_list)
-        systems_layout.addLayout(system_form)
+        # Wat je typt geldt meteen voor het gekozen toestel; er is geen aparte knop nodig.
+        self.system_name.textEdited.connect(self._name_edited)
+        self.system_ip.textEdited.connect(self._ip_edited)
+        self.systems_list.currentIndexChanged.connect(self._show_system)
+        self._fill_list(min(self.widget.config.get('current_system', 0), len(self.systems) - 1))
 
-        # Knoppen voor beheer
-        buttons_layout = QHBoxLayout()
-
-        add_button = QPushButton("Nieuw systeem")
-        add_button.clicked.connect(self.add_system)
-        buttons_layout.addWidget(add_button)
-
-        update_button = QPushButton("Bijwerken")
-        update_button.clicked.connect(self.update_system)
-        buttons_layout.addWidget(update_button)
-
-        delete_button = QPushButton("Verwijderen")
-        delete_button.clicked.connect(self.delete_system)
-        buttons_layout.addWidget(delete_button)
-
-        systems_layout.addLayout(buttons_layout)
-        systems_group.setLayout(systems_layout)
-        layout.addWidget(systems_group)
-
-        # Verbind signalen
-        self.systems_list.currentIndexChanged.connect(self.load_system_details)
-
-        # Laad eerste systeem indien beschikbaar
-        if self.systems:
-            self.load_system_details(0)
-
-    def update_systems_list(self):
-        """Update de systemenlijst"""
+    def _fill_list(self, index):
+        self.systems_list.blockSignals(True)
         self.systems_list.clear()
-        for system in self.systems:
-            self.systems_list.addItem(system['name'])
+        self.systems_list.addItems([system['name'] for system in self.systems])
+        self.systems_list.setCurrentIndex(index)
+        self.systems_list.blockSignals(False)
+        self._show_system(index)
 
-        # Voeg een lege optie toe als er geen systemen zijn
-        if not self.systems:
-            self.systems_list.addItem("Geen systemen")
-            self.system_name.setEnabled(False)
-            self.system_ip.setEnabled(False)
-        else:
-            self.system_name.setEnabled(True)
-            self.system_ip.setEnabled(True)
+    def _show_system(self, index):
+        exists = 0 <= index < len(self.systems)
+        self.system_name.setText(self.systems[index]['name'] if exists else '')
+        self.system_ip.setText(self.systems[index]['ip'] if exists else '')
+        for control in (self.systems_list, self.system_name, self.system_ip, self.delete_button):
+            control.setEnabled(exists)
 
-    def load_system_details(self, index):
-        """Laad details van geselecteerd systeem"""
-        if 0 <= index < len(self.systems):
-            system = self.systems[index]
-            self.system_name.setText(system['name'])
-            self.system_ip.setText(system['ip'])
-        else:
-            self.system_name.setText("")
-            self.system_ip.setText("")
+    def _name_edited(self, text):
+        index = self.systems_list.currentIndex()
+        self.systems[index]['name'] = text
+        self.systems_list.setItemText(index, text)
+
+    def _ip_edited(self, text):
+        self.systems[self.systems_list.currentIndex()]['ip'] = text.strip()
 
     def add_system(self):
-        """Voeg nieuw systeem toe"""
-        self.systems.append({
-            'name': 'Nieuw systeem',
-            'ip': '192.168.1.100'
-        })
-        self.update_systems_list()
-        self.systems_list.setCurrentIndex(len(self.systems) - 1)
-
-    def update_system(self):
-        """Werk geselecteerd systeem bij"""
-        index = self.systems_list.currentIndex()
-        if 0 <= index < len(self.systems):
-            self.systems[index] = {
-                'name': self.system_name.text(),
-                'ip': self.system_ip.text()
-            }
-            self.update_systems_list()
-            self.systems_list.setCurrentIndex(index)
+        self.systems.append({'name': t('New device'), 'ip': ''})
+        self._fill_list(len(self.systems) - 1)
+        self.system_name.setFocus()
+        self.system_name.selectAll()
 
     def delete_system(self):
-        """Verwijder geselecteerd systeem"""
         index = self.systems_list.currentIndex()
         if 0 <= index < len(self.systems):
             del self.systems[index]
-            self.update_systems_list()
-            if self.systems:
-                self.systems_list.setCurrentIndex(0)
+            self._fill_list(min(index, len(self.systems) - 1))
 
     def get_config(self):
-        """Haal configuratie op uit dialoog"""
-        return {
-            'systems': self.systems,
-            'current_system': min(self.widget.config.get('current_system', 0), max(0, len(self.systems) - 1))
-        }
+        systems = [s for s in self.systems if s['ip']]
+        # Het toestel dat nu getoond wordt blijft gekozen, ook als er een ander verwijderd is.
+        current = self.widget.config.get('current_system', 0)
+        shown = self.widget.systems[current]['ip'] if current < len(self.widget.systems) else None
+        index = next((i for i, s in enumerate(systems) if s['ip'] == shown), 0)
+        return {'systems': systems, 'current_system': index}
 
 
 # De Widget-klasse moet deze naam hebben voor de loader
 Widget = ESP32WebDashboardWidget
-
-if __name__ == "__main__":
-    import sys
-    from PyQt5.QtWidgets import QApplication
-    app = QApplication(sys.argv)
-    widget = ESP32WebDashboardWidget()
-    widget.show()
-    sys.exit(app.exec_())

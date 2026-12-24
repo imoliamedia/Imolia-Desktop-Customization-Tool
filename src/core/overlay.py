@@ -14,12 +14,12 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import logging
-import os
-from PyQt5.QtWidgets import QWidget, QDesktopWidget, QMessageBox
-from PyQt5.QtCore import Qt, QTimer
-from PyQt5.QtGui import QRegion
+from PyQt6.QtWidgets import QMessageBox, QWidget
+from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtGui import QGuiApplication, QRegion
 from pathlib import Path
 from src.config import APP_NAME, WIDGETS_FOLDER_NAME
+from src.utils.i18n import tr
 from src.utils.widget_loader import WidgetManager
 from src.utils.widget_seeder import default_state_path, seed_default_widgets
 
@@ -50,22 +50,20 @@ class Overlay(QWidget):
         self.widget_manager = WidgetManager(widget_dir)
 
     def initUI(self):
-        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setWindowFlags(
-            Qt.FramelessWindowHint |
-            Qt.WindowStaysOnBottomHint |
-            Qt.Tool
+            Qt.WindowType.FramelessWindowHint |
+            Qt.WindowType.WindowStaysOnBottomHint |
+            Qt.WindowType.Tool
         )
 
         # Combineer alle schermen tot één virtuele rechthoek i.p.v. enkel
         # het scherm waar de muis toevallig stond bij het opstarten.
-        # desktop.geometry() geeft de omvattende rechthoek van het hele
+        # virtualGeometry() geeft de omvattende rechthoek van het hele
         # virtuele bureaublad (alle monitoren samen), zoals Windows dat
         # zelf ook al hanteert. Widgets kunnen zo vrij naar elk scherm
         # gesleept worden.
-        desktop = QDesktopWidget()
-        desktop_rect = desktop.geometry()
-        self.setGeometry(self._avoid_fullscreen_detection(desktop_rect))
+        self.setGeometry(self._avoid_fullscreen_detection(self._desktop_rect()))
 
         self.load_active_widgets()
 
@@ -94,6 +92,10 @@ class Overlay(QWidget):
             if widget.isVisible():
                 region += QRegion(widget.geometry())
         self.setMask(region)
+
+    @staticmethod
+    def _desktop_rect():
+        return QGuiApplication.primaryScreen().virtualGeometry()
 
     def _avoid_fullscreen_detection(self, rect):
         """Krimp de vensterrect met 1 pixel t.o.v. het volledige scherm.
@@ -174,6 +176,13 @@ class Overlay(QWidget):
         if hasattr(self, '_mask_update_timer'):
             self.update_click_through_mask()
 
+    def reload_widgets(self):
+        """Laad alle widgets opnieuw, bv. nadat de taal is gewijzigd."""
+        for widget_name in list(self.widgets):
+            self.widget_manager.deactivate_widget(widget_name)
+        self.widgets.clear()
+        self.load_active_widgets()
+
     def _clamp_size(self, size):
         """Beperk een opgeslagen widgetgrootte tot het huidige scherm.
 
@@ -221,21 +230,15 @@ class Overlay(QWidget):
 
     def show_widget_error(self, widget_name, error_message=None):
         """Toon een foutmelding bij het laden van een widget."""
-        error_text = f"De widget '{widget_name}' kon niet worden geladen."
+        error_text = tr("The widget '{name}' could not be loaded.", name=widget_name)
         if error_message:
-            error_text += f"\n\nFoutmelding: {error_message}"
-        
+            error_text += "\n\n" + tr('Error: {error}', error=error_message)
+
         logger.error(error_text)
-        
-        QMessageBox.warning(
-            self, 
-            f"{APP_NAME} - Widget Fout",
-            error_text
-        )
+        QMessageBox.warning(None, APP_NAME, error_text)
 
     def resizeEvent(self, event):
-        desktop = QDesktopWidget()
-        self.setGeometry(self._avoid_fullscreen_detection(desktop.geometry()))
+        self.setGeometry(self._avoid_fullscreen_detection(self._desktop_rect()))
         super().resizeEvent(event)
 
     def showEvent(self, event):

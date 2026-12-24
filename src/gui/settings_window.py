@@ -13,404 +13,382 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+"""Het instellingenvenster: links de onderdelen, rechts de inhoud.
+
+Wijzigingen gelden meteen; er is geen aparte knop om op te slaan.
+"""
+
 import os
-import logging
-from PyQt5.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, 
-                             QCheckBox, QPushButton, QTabWidget, QSplitter,
-                             QWidget, QListWidget, QListWidgetItem, QStyle, QFrame,
-                             QMessageBox, QProgressBar)
-from PyQt5.QtCore import Qt, pyqtSignal, pyqtSlot
-from PyQt5.QtGui import QIcon, QPixmap
-from pathlib import Path
-from src.config import APP_NAME, WIDGETS_FOLDER_NAME
-from src.gui.widget_installation_dialog import WidgetInstallationDialog
-from src.gui.widget_manager_dialog import WidgetManagerDialog
+
+from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QMessageBox,
+                             QProgressBar, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
+
+from src.config import APP_NAME, APP_VERSION, GITHUB_URL, app_data_dir
+from src.gui.theme import IconTile, Switch, app_icon, link, px, style_window
+from src.utils.i18n import AUTO, LANGUAGES, set_language, tr
 from src.utils.widget_seeder import default_state_path, seed_default_widgets
 
+DEFAULT_SYMBOL = '🧩'
+
+
+def _label(text, name=None, wrap=False):
+    label = QLabel(text)
+    if name:
+        label.setObjectName(name)
+    label.setWordWrap(wrap)
+    return label
+
+
+def _breakable(path):
+    """Laat een lang pad na elke map afbreken; anders duwt het de knoppen uit beeld."""
+    return path.replace('\\', '\\\u200b')
+
+
+def _button(text, handler, name=None, tooltip=''):
+    button = QPushButton(text)
+    if name:
+        button.setObjectName(name)
+    button.setToolTip(tooltip)
+    button.setAutoDefault(False)
+    button.clicked.connect(lambda: handler())
+    return button
+
+
+class Card(QFrame):
+    """Kader met symbool, titel en uitleg; rechts is plaats voor bediening."""
+
+    def __init__(self, title, description='', symbol=None):
+        super().__init__()
+        self.setObjectName('card')
+        self.row = QHBoxLayout(self)
+        self.row.setContentsMargins(px(14), px(12), px(14), px(12))
+        self.row.setSpacing(px(12))
+        if symbol:
+            self.row.addWidget(IconTile(symbol), 0, Qt.AlignmentFlag.AlignTop)
+        self.texts = QVBoxLayout()
+        self.texts.setSpacing(px(2))
+        self.title = _label(title, 'cardTitle')
+        self.texts.addWidget(self.title)
+        if description:
+            self.texts.addWidget(_label(description, 'muted', wrap=True))
+        self.row.addLayout(self.texts, 1)
+
+
+class WidgetCard(Card):
+    """Eén widget in de lijst: aan/uit, zijn instellingen en zo nodig een installatieknop."""
+
+    def __init__(self, window, info, active, ready):
+        super().__init__(info.title(), info.description(), info.symbol or DEFAULT_SYMBOL)
+        self.window_ = window
+        self.name = info.name
+        self.ready = ready
+
+        self.status = _label('', 'error', wrap=True)
+        self.status.hide()
+        self.texts.addWidget(self.status)
+        self.progress = QProgressBar()
+        self.progress.setTextVisible(False)
+        self.progress.hide()
+        self.texts.addWidget(self.progress)
+
+        self.settings_button = _button('⚙', lambda: window.open_widget_settings(self.name), 'icon',
+                                       tr('Settings of this widget'))
+        self.settings_button.setFixedSize(px(34), px(34))
+        self.settings_button.setAccessibleName(f"{tr('Settings of this widget')}: {info.title()}")
+        self.install_button = _button(tr('Install'), lambda: window.install_widget(self.name))
+        self.switch = Switch()
+        self.switch.setAccessibleName(info.title())
+        self.switch.setChecked(active)
+        self.switch.clicked.connect(lambda checked: window.set_widget_active(self.name, checked))
+        for control in (self.settings_button, self.install_button, self.switch):
+            self.row.addWidget(control)
+        if not ready:
+            self.show_status(tr('This widget needs extra packages before you can use it.'), error=False)
+        self.update_controls()
+
+    def update_controls(self):
+        self.settings_button.setVisible(self.switch.isChecked())
+        self.install_button.setVisible(not self.ready)
+        self.switch.setVisible(self.ready)
+
+    def show_status(self, text, error):
+        self.status.setObjectName('error' if error else 'muted')
+        self.status.style().unpolish(self.status)
+        self.status.style().polish(self.status)
+        self.status.setText(text)
+        self.status.setVisible(bool(text))
+
+    def set_installing(self, busy):
+        self.install_button.setEnabled(not busy)
+        self.progress.setVisible(busy)
+        if busy:
+            self.progress.setRange(0, 0)  # onbepaald
+
+
 class SettingsWindow(QDialog):
+    language_changed = pyqtSignal()
+
     def __init__(self, settings, overlay):
         super().__init__()
         self.settings = settings
         self.overlay = overlay
-        self.widget_manager_dialog = None
-        self.pending_installations = {}  # Dictionary van widget_name -> status
-        self.initUI()
+        self.manager = overlay.widget_manager
+        self.cards = {}
+        self._messages = {}  # widgetnaam -> (bezig, tekst, is_fout) van een installatie
 
-    def initUI(self):
-        self.setWindowTitle(f"{APP_NAME} - Settings")
-        self.setGeometry(300, 300, 500, 600)
-        self.setWindowFlags(self.windowFlags() & ~Qt.WindowContextHelpButtonHint)
-        
-        # Probeer verschillende icoonfpaden
-        icon_paths = [
-            os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "resources", "icons", "tray_icon.png"),
-            os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "resources", "icons", "tray_icon.ico"),
-            os.path.abspath("resources/icons/tray_icon.png"),
-            os.path.abspath("resources/icons/tray_icon.ico")
-        ]
-        
-        icon_set = False
-        for icon_path in icon_paths:
-            if os.path.exists(icon_path):
-                logging.info(f"Icoon gevonden op pad: {icon_path}")
-                icon = QIcon(icon_path)
-                self.setWindowIcon(icon)
-                icon_set = True
-                break
-        
-        if not icon_set:
-            logging.error("Geen icoon gevonden op de verwachte locaties.")
-        
-        main_layout = QVBoxLayout(self)
-        
-        # Top section with fixed size
-        top_widget = QWidget()
-        top_layout = QVBoxLayout(top_widget)
-        self.setup_header(top_layout)
-        top_widget.setFixedHeight(top_widget.sizeHint().height())
-        
-        # Bottom section (expandable)
-        bottom_widget = QWidget()
-        bottom_layout = QVBoxLayout(bottom_widget)
-        self.setup_tabs(bottom_layout)
-        self.setup_buttons(bottom_layout)
-        
-        # QSplitter to separate sections
-        splitter = QSplitter(Qt.Vertical)
-        splitter.addWidget(top_widget)
-        splitter.addWidget(bottom_widget)
-        splitter.setStretchFactor(0, 0)  # Top section not stretchable
-        splitter.setStretchFactor(1, 1)  # Bottom section stretchable
-        
-        main_layout.addWidget(splitter)
-        
-        # Connect widget manager signals
-        self.overlay.widget_manager.install_status.connect(self.on_widget_install_status)
-        self.overlay.widget_manager.install_progress.connect(self.on_widget_install_progress)
-        self.overlay.widget_manager.install_complete.connect(self.on_widget_install_complete)
-        
-        self.apply_styles()
+        self.setWindowIcon(app_icon())
+        self.resize(px(860), px(640))
+        self.setMinimumSize(px(680), px(460))
+        self._outer = QHBoxLayout(self)
+        self._outer.setContentsMargins(0, 0, 0, 0)
+        self._content = None
 
-    def setup_header(self, layout):
-        header_layout = QVBoxLayout()
+        self.manager.install_status.connect(self.on_install_status)
+        self.manager.install_complete.connect(self.on_install_complete)
 
-        self.title_label = QLabel(APP_NAME)
-        self.title_label.setStyleSheet("font-size: 18px; font-weight: bold;")
-        header_layout.addWidget(self.title_label)
+    def open_window(self):
+        if not self.isVisible():
+            self.manager.scan_widgets()
+            self.build(0)
+        self.show()
+        self.raise_()
+        self.activateWindow()
 
-        github_label = QLabel('<a href="https://github.com/imoliamedia/Imolia-Desktop-Customization-Tool/tree/main/widgets">Download widgets van GitHub</a>')
-        github_label.setOpenExternalLinks(True)
-        header_layout.addWidget(github_label)
+    # -- opbouw -----------------------------------------------------------
 
-        layout.addLayout(header_layout)
+    def build(self, page):
+        """Bouw het venster op in de huidige taal en het huidige thema."""
+        style_window(self)
+        self.setWindowTitle(f"{APP_NAME} - {tr('Settings')}")
+        if self._content:
+            self._outer.removeWidget(self._content)
+            self._content.hide()
+            self._content.deleteLater()
+        self._content = QWidget()
+        layout = QHBoxLayout(self._content)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
 
-        line = QFrame()
-        line.setFrameShape(QFrame.HLine)
-        line.setFrameShadow(QFrame.Sunken)
-        layout.addWidget(line)
+        self.pages = QStackedWidget()
+        layout.addWidget(self._sidebar())
+        layout.addWidget(self.pages, 1)
+        self.pages.addWidget(self._widgets_page())
+        self.pages.addWidget(self._general_page())
+        self.pages.addWidget(self._about_page())
+        self._outer.addWidget(self._content)
+        self.show_page(page)
 
-    def setup_tabs(self, layout):
-        # Voeg direct de Widgets tab toe, zonder tabbladen te gebruiken
-        widgets_widget = self.createWidgetManagerTab()
-        layout.addWidget(widgets_widget)
+    def _sidebar(self):
+        sidebar = QFrame()
+        sidebar.setObjectName('sidebar')
+        sidebar.setFixedWidth(px(200))
+        layout = QVBoxLayout(sidebar)
+        layout.setContentsMargins(px(12), px(20), px(12), px(16))
+        layout.setSpacing(px(4))
 
-    def setup_buttons(self, layout):
-        button_layout = QHBoxLayout()
-        self.save_button = QPushButton("Opslaan")
-        self.save_button.setStyleSheet("background-color: #4CAF50; color: white; padding: 5px 15px;")
-        self.save_button.clicked.connect(self.save_settings)
-        self.cancel_button = QPushButton("Annuleren")
-        self.cancel_button.setStyleSheet("background-color: #f44336; color: white; padding: 5px 15px;")
-        self.cancel_button.clicked.connect(self.reject)
-        button_layout.addWidget(self.save_button)
-        button_layout.addWidget(self.cancel_button)
-        layout.addLayout(button_layout)
+        name = _label(APP_NAME, 'cardTitle', wrap=True)
+        name.setContentsMargins(px(12), 0, 0, px(12))
+        layout.addWidget(name)
 
-    def createWidgetManagerTab(self):
-        tab = QWidget()
-        layout = QVBoxLayout()
+        self.nav = QButtonGroup(self._content)
+        for index, text in enumerate((tr('Widgets'), tr('General'), tr('About'))):
+            button = _button(text, lambda i=index: self.show_page(i))
+            button.setCheckable(True)
+            self.nav.addButton(button, index)
+            layout.addWidget(button)
+        layout.addStretch()
+        version = _label(tr('Version {version}', version=APP_VERSION), 'muted')
+        version.setContentsMargins(px(12), 0, 0, 0)
+        layout.addWidget(version)
+        return sidebar
 
-        widget_dir = Path.home() / "Documents" / WIDGETS_FOLDER_NAME
-        self.info_label = QLabel(f"Widgets kunnen worden toegevoegd in:\n{widget_dir}")
-        self.info_label.setWordWrap(True)
-        layout.addWidget(self.info_label)
+    def show_page(self, index):
+        self.nav.button(index).setChecked(True)
+        self.pages.setCurrentIndex(index)
 
-        # Buttons for managing widgets
-        button_layout = QHBoxLayout()
-        
-        self.open_folder_button = QPushButton("Open Widgets Map")
-        self.open_folder_button.clicked.connect(lambda: os.startfile(str(widget_dir)))
-        button_layout.addWidget(self.open_folder_button)
-        
-        self.manage_widgets_button = QPushButton("Widgets Beheren")
-        self.manage_widgets_button.clicked.connect(self.open_widget_manager)
-        button_layout.addWidget(self.manage_widgets_button)
-        
-        self.refresh_widgets_button = QPushButton("Vernieuwen")
-        self.refresh_widgets_button.clicked.connect(self.refresh_widgets)
-        button_layout.addWidget(self.refresh_widgets_button)
-        
-        layout.addLayout(button_layout)
+    @staticmethod
+    def _page(title, subtitle):
+        """Lege pagina met kop. Geeft (pagina, kop-rij, layout voor de inhoud)."""
+        page = QWidget()
+        page.setObjectName('page')
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(px(28), px(22), px(16), px(16))
+        layout.setSpacing(px(14))
+        header = QHBoxLayout()
+        texts = QVBoxLayout()
+        texts.addWidget(_label(title, 'title'))
+        subtitle_label = _label(subtitle, 'muted', wrap=True)
+        texts.addWidget(subtitle_label)
+        header.addLayout(texts, 1)
+        header.setContentsMargins(0, 0, px(12), 0)
+        layout.addLayout(header)
 
-        # Widget list with checkboxes
-        self.widget_list = QListWidget()
-        self.populate_widget_list()
-        layout.addWidget(self.widget_list)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        inner = QWidget()
+        inner.setObjectName('page')
+        content = QVBoxLayout(inner)
+        content.setContentsMargins(0, 0, px(12), 0)
+        content.setSpacing(px(8))
+        scroll.setWidget(inner)
+        layout.addWidget(scroll, 1)
+        return page, header, content, subtitle_label
 
-        self.restore_button = QPushButton("Standaardwidgets terugzetten")
-        self.restore_button.setToolTip("Zet meegeleverde widgets die je hebt verwijderd terug in de widgetmap")
-        self.restore_button.clicked.connect(self.restore_default_widgets)
-        layout.addWidget(self.restore_button)
+    # -- pagina Widgets ---------------------------------------------------
 
-        tab.setLayout(layout)
-        return tab
+    def _widgets_page(self):
+        page, header, content, self.counter = self._page(tr('Widgets'), ' ')
+        header.addWidget(_button(tr('Refresh'), self.refresh_widgets, tooltip=tr('Look for new widgets in the folder')))
+        header.addWidget(_button(tr('Open folder'), self.open_widget_folder))
 
-    def populate_widget_list(self):
-        """Populate the widget list with available widgets."""
-        self.widget_list.clear()
-        available_widgets = self.overlay.widget_manager.get_available_widgets()
-        active_widgets = self.settings.get('active_widgets', [])
+        self.cards = {}
+        active = self.active_widgets()
+        infos = [self.manager.get_widget_info(name) for name in self.manager.get_available_widgets()]
+        infos.sort(key=lambda info: (info.name not in active, info.title().lower()))
+        for info in infos:
+            ready, _ = self.manager.check_dependencies(info.name)
+            card = WidgetCard(self, info, info.name in active, ready)
+            self.cards[info.name] = card
+            content.addWidget(card)
+            if info.name in self._messages:
+                self._show_message(info.name)
+        if not infos:
+            content.addWidget(_label(tr('There are no widgets in the folder yet.'), 'muted'))
+        content.addStretch()
+        self._update_counter()
+        return page
 
-        for widget_name in available_widgets:
-            # Get widget info
-            widget_info = self.overlay.widget_manager.get_widget_info(widget_name)
-            if not widget_info:
-                continue
-                
-            # Check if dependencies are installed
-            is_installed, _ = self.overlay.widget_manager.check_dependencies(widget_name)
-                
-            # Create item widget
-            item = QListWidgetItem()
-            item_widget = QWidget()
-            item_layout = QHBoxLayout()
-            item_layout.setContentsMargins(5, 2, 5, 2)
+    def active_widgets(self):
+        return list(self.settings.get('active_widgets', []))
 
-            # Checkbox for enabling/disabling the widget
-            checkbox = QCheckBox()
-            checkbox.setChecked(widget_name in active_widgets)
-            # Only enable checkbox if dependencies are installed
-            checkbox.setEnabled(is_installed)
-            item_layout.addWidget(checkbox)
+    def _update_counter(self):
+        count = sum(card.switch.isChecked() for card in self.cards.values())
+        self.counter.setText(tr('Switch on what you want to see on your desktop. {count} of {total} are on.',
+                                count=count, total=len(self.cards)))
 
-            # Widget name and status
-            label_layout = QVBoxLayout()
-            title_label = QLabel(widget_info.display_name)
-            title_label.setStyleSheet("font-weight: bold;")
-            label_layout.addWidget(title_label)
-            
-            if not is_installed:
-                status_label = QLabel("Dependencies moeten worden geïnstalleerd")
-                status_label.setStyleSheet("color: #FF6347; font-size: 10px;")
-                label_layout.addWidget(status_label)
-                
-                # Add install button in pending installations
-                if widget_name in self.pending_installations:
-                    status = self.pending_installations[widget_name]
-                    status_bar = QProgressBar()
-                    status_bar.setRange(0, 100)
-                    if status.get('progress'):
-                        status_bar.setValue(status['progress'])
-                    else:
-                        status_bar.setRange(0, 0)  # Indeterminate
-                    label_layout.addWidget(status_bar)
-                else:
-                    install_button = QPushButton("Installeer")
-                    install_button.setFixedWidth(80)
-                    install_button.clicked.connect(lambda _, wn=widget_name: self.install_widget_dependencies(wn))
-                    item_layout.addWidget(install_button)
-            
-            item_layout.addLayout(label_layout)
-            item_layout.addStretch()
+    def set_widget_active(self, name, active):
+        """Zet een widget meteen aan of uit."""
+        names = [n for n in self.active_widgets() if n != name] + ([name] if active else [])
+        self.settings.set('active_widgets', names)
+        self.overlay.load_active_widgets()
+        card = self.cards.get(name)
+        if active and name not in self.overlay.widgets:
+            # Starten mislukte (de melding is al getoond): niet elke keer opnieuw proberen.
+            self.settings.set('active_widgets', [n for n in names if n != name])
+            if card:
+                card.switch.setChecked(False)
+        if card:
+            card.update_controls()
+        self._update_counter()
 
-            # Settings button
-            settings_button = QPushButton()
-            settings_button.setIcon(self.style().standardIcon(QStyle.SP_FileDialogDetailedView))
-            settings_button.setToolTip("Widget instellingen")
-            settings_button.clicked.connect(lambda _, wn=widget_name: self.open_widget_settings(wn))
-            settings_button.setEnabled(widget_name in active_widgets)
-            item_layout.addWidget(settings_button)
-
-            # Set up item
-            item_widget.setLayout(item_layout)
-            item.setSizeHint(item_widget.sizeHint())
-            item.setData(Qt.UserRole, widget_name)
-
-            self.widget_list.addItem(item)
-            self.widget_list.setItemWidget(item, item_widget)
+    def open_widget_settings(self, name):
+        if name in self.overlay.widgets:
+            self.overlay.widgets[name].openSettings()
 
     def refresh_widgets(self):
-        """Refresh the widget list."""
-        # Scan for new widgets
-        self.overlay.widget_manager.scan_widgets()
-        # Update the list
-        self.populate_widget_list()
-        
+        self.manager.scan_widgets()
+        self.build(0)
+
+    def open_widget_folder(self):
+        os.startfile(self.manager.widget_dir)
+
     def restore_default_widgets(self):
         """Zet meegeleverde widgets terug die de gebruiker eerder heeft verwijderd."""
-        restored = seed_default_widgets(self.overlay.widget_manager.widget_dir, default_state_path(),
-                                        restore_missing=True)
-        self.refresh_widgets()
+        restored = seed_default_widgets(self.manager.widget_dir, default_state_path(), restore_missing=True)
+        self.manager.scan_widgets()
+        names = [info.title() for info in map(self.manager.get_widget_info, restored) if info]
+        self.build(1)
         QMessageBox.information(
-            self, "Standaardwidgets",
-            f"Teruggezet: {', '.join(restored)}" if restored else "Alle standaardwidgets staan er al.")
+            self, tr('Restore bundled widgets'),
+            tr('Restored: {names}', names=', '.join(names)) if names else tr('All bundled widgets are already there.'))
 
-    def open_widget_manager(self):
-        """Open the widget manager dialog."""
-        if not self.widget_manager_dialog:
-            self.widget_manager_dialog = WidgetManagerDialog(self.overlay.widget_manager, self)
-            
-        self.widget_manager_dialog.exec_()
-        
-        # Refresh widget list after manager closes
-        self.refresh_widgets()
-        
-    def install_widget_dependencies(self, widget_name):
-        """Install dependencies for a widget."""
-        # Mark as pending
-        self.pending_installations[widget_name] = {'status': 'pending', 'progress': 0}
-        
-        # Start installation
-        self.overlay.widget_manager.install_dependencies(widget_name)
-        
-        # Update UI
-        self.populate_widget_list()
-        
-    @pyqtSlot(str, str)
-    def on_widget_install_status(self, widget_name, status_message):
-        """Handle widget installation status update."""
-        if widget_name in self.pending_installations:
-            self.pending_installations[widget_name]['status'] = status_message
-            
-    @pyqtSlot(str, int, int)
-    def on_widget_install_progress(self, widget_name, current, total):
-        """Handle widget installation progress update."""
-        if widget_name in self.pending_installations:
-            progress = int((current / total) * 100)
-            self.pending_installations[widget_name]['progress'] = progress
-            # Update UI
-            self.populate_widget_list()
-            
-    @pyqtSlot(str, bool, str)
-    def on_widget_install_complete(self, widget_name, success, error_message):
-        """Handle widget installation completion."""
-        if widget_name in self.pending_installations:
-            if success:
-                # Remove from pending
-                del self.pending_installations[widget_name]
-                # Show success message
-                QMessageBox.information(
-                    self,
-                    "Installatie voltooid",
-                    f"De dependencies voor widget '{widget_name}' zijn succesvol geïnstalleerd."
-                )
-            else:
-                # Mark as failed
-                self.pending_installations[widget_name]['status'] = f"Mislukt: {error_message}"
-                # Show error message
-                QMessageBox.warning(
-                    self,
-                    "Installatie mislukt",
-                    f"De dependencies voor widget '{widget_name}' konden niet worden geïnstalleerd.\n\nFoutmelding: {error_message}"
-                )
-                
-            # Update UI
-            self.populate_widget_list()
+    # -- installeren van pakketten ----------------------------------------
 
-    def open_widget_settings(self, widget_name):
-        """Open settings dialog for a specific widget."""
-        if widget_name in self.overlay.widgets:
-            self.overlay.widgets[widget_name].openSettings()
+    def install_widget(self, name):
+        self._messages[name] = (True, tr('Preparing installation…'), False)
+        self._show_message(name)
+        self.manager.install_dependencies(name)
+
+    def on_install_status(self, name, text):
+        self._messages[name] = (True, text, False)
+        self._show_message(name)
+
+    def on_install_complete(self, name, success, error):
+        if success:
+            self._messages[name] = (False, tr('Installed. You can switch the widget on now.'), False)
         else:
-            # Widget is not active, show error message
-            QMessageBox.information(
-                self,
-                "Widget niet actief",
-                f"De widget '{widget_name}' is niet actief. Activeer de widget eerst door het vakje aan te vinken en op 'Opslaan' te klikken."
-            )
+            self._messages[name] = (False, tr('Installation failed: {error}', error=error.strip()[-400:]), True)
+        self._show_message(name)
 
-    def save_settings(self):
-        """Save settings and reload active widgets."""
-        # Bewaar actieve widgets
-        active_widgets = []
-        for i in range(self.widget_list.count()):
-            item = self.widget_list.item(i)
-            widget_name = item.data(Qt.UserRole)
-            checkbox = self.widget_list.itemWidget(item).layout().itemAt(0).widget()
-            
-            if checkbox.isChecked():
-                # Check if dependencies are installed before activating
-                is_installed, message = self.overlay.widget_manager.check_dependencies(widget_name)
-                if is_installed:
-                    active_widgets.append(widget_name)
-                else:
-                    # Dependencies not installed, show error
-                    QMessageBox.warning(
-                        self,
-                        "Dependencies ontbreken",
-                        f"De widget '{widget_name}' kan niet worden geactiveerd omdat de dependencies niet zijn geïnstalleerd.\n\nInstalleer de dependencies eerst."
-                    )
-                    # Uncheck the checkbox
-                    checkbox.setChecked(False)
+    def _show_message(self, name):
+        card = self.cards.get(name)
+        if not card:
+            return
+        busy, text, is_error = self._messages[name]
+        card.show_status(text, is_error)
+        card.set_installing(busy)
+        if not busy and not is_error:
+            card.ready = True
+            del self._messages[name]
+        card.update_controls()
 
-        self.settings.set('active_widgets', active_widgets)
-        self.settings.save()
+    # -- pagina's Algemeen en Over ----------------------------------------
 
-        # Reload active widgets
-        self.overlay.load_active_widgets()
+    def _general_page(self):
+        page, _, content, _ = self._page(tr('General'), tr('Settings for the whole program.'))
 
-        self.accept()
+        card = Card(tr('Language'), tr('The language of the program and of the bundled widgets.'), '🌐')
+        self.language_combo = QComboBox()
+        self.language_combo.setAccessibleName(tr('Language'))
+        self.language_combo.addItem(tr('Automatic (Windows)'), AUTO)
+        for code, name in LANGUAGES.items():
+            self.language_combo.addItem(name, code)
+        self.language_combo.setCurrentIndex(max(0, self.language_combo.findData(self.settings.get('language', AUTO))))
+        self.language_combo.activated.connect(lambda: self.change_language(self.language_combo.currentData()))
+        card.row.addWidget(self.language_combo)
+        content.addWidget(card)
 
-    def apply_styles(self):
-        self.setStyleSheet("""
-            QDialog {
-                background-color: #f0f0f0;
-            }
-            QTabWidget::pane {
-                border: 1px solid #cccccc;
-                background-color: white;
-            }
-            QTabBar::tab {
-                background-color: #e0e0e0;
-                padding: 8px 12px;
-            }
-            QTabBar::tab:selected {
-                background-color: white;
-            }
-            QLabel, QCheckBox {
-                font-size: 14px;
-            }
-            QPushButton {
-                padding: 5px;
-                font-size: 14px;
-                background-color: #e0e0e0;
-                border: 1px solid #cccccc;
-                border-radius: 4px;
-            }
-            QPushButton:hover {
-                background-color: #d0d0d0;
-            }
-            QPushButton:pressed {
-                background-color: #c0c0c0;
-            }
-            QPushButton:disabled {
-                background-color: #f0f0f0;
-                color: #a0a0a0;
-            }
-            QListWidget {
-                border: 1px solid #cccccc;
-                border-radius: 4px;
-            }
-            QListWidget::item {
-                border-bottom: 1px solid #e0e0e0;
-                padding: 2px;
-            }
-            QProgressBar {
-                border: 1px solid #cccccc;
-                border-radius: 4px;
-                text-align: center;
-            }
-            QProgressBar::chunk {
-                background-color: #4CAF50;
-            }
-        """)
+        card = Card(tr('Widgets folder'), _breakable(self.manager.widget_dir), '📁')
+        card.row.addWidget(_button(tr('Open folder'), self.open_widget_folder))
+        content.addWidget(card)
+
+        card = Card(tr('Bundled widgets'), tr('Bring back bundled widgets that you deleted. '
+                                              'Your own changes are kept.'), '♻️')
+        card.row.addWidget(_button(tr('Restore'), self.restore_default_widgets))
+        content.addWidget(card)
+
+        card = Card(tr('Log files'), tr('Useful when something does not work.'), '📄')
+        card.row.addWidget(_button(tr('Open folder'),
+                                   lambda: os.startfile(os.path.join(app_data_dir(), 'logs'))))
+        content.addWidget(card)
+        content.addStretch()
+        return page
+
+    def change_language(self, choice):
+        self.settings.set('language', choice)
+        set_language(choice)
+        self.overlay.reload_widgets()
+        self.build(1)
+        self.language_changed.emit()
+
+    def _about_page(self):
+        page, _, content, _ = self._page(
+            tr('About'), tr('{app} puts movable widgets on your Windows desktop.', app=APP_NAME))
+        for symbol, title, text, url, label in (
+                ('💾', tr('Version {version}', version=APP_VERSION), tr('Free and open source.'),
+                 f'{GITHUB_URL}/releases', tr('Check for new versions')),
+                ('🧩', tr('More widgets'), tr('Download widgets or learn how to make your own.'),
+                 f'{GITHUB_URL}/tree/main/widgets', tr('View on GitHub')),
+                ('💬', tr('Problem or idea?'), tr('Report it on GitHub.'),
+                 f'{GITHUB_URL}/issues', tr('Open GitHub')),
+                ('⚖️', tr('License'), 'GNU General Public License v3.0',
+                 'https://www.gnu.org/licenses/gpl-3.0.html', tr('Read the license'))):
+            card = Card(title, text, symbol)
+            target = _label(link(url, label))
+            target.setOpenExternalLinks(True)
+            card.row.addWidget(target)
+            content.addWidget(card)
+        content.addStretch()
+        return page

@@ -18,11 +18,9 @@ import sys
 import json
 import logging
 import subprocess
-import shutil
 import re
 import importlib
 import importlib.metadata
-from pathlib import Path
 from datetime import datetime, timedelta
 from functools import total_ordering
 
@@ -74,8 +72,11 @@ class PackageManager:
     # Package-namen die niet overeenkomen met de module die je importeert.
     # Sleutels in lowercase, zoals ze in een dependency-specificatie staan.
     _IMPORT_NAME_OVERRIDES = {
-        'pyqtwebengine': 'PyQt5.QtWebEngineWidgets',
+        'pyqt6-webengine': 'PyQt6.QtWebEngineWidgets',
     }
+    # Oudere widgets vragen PyQt5. Die krijgen de ingebouwde PyQt6 (zie pyqt5_compat.py);
+    # de echte PyQt5 mag nooit geïnstalleerd worden.
+    _BUILT_IN = {'pyqt5', 'pyqt5-qt5', 'pyqt5-sip', 'pyqtwebengine', 'pyqtwebengine-qt5'}
 
     def __init__(self, base_dir=None):
         """
@@ -522,6 +523,9 @@ class PackageManager:
         """
         # Parse package spec
         package_name, operator, version = self._parse_package_spec(package_spec)
+
+        if package_name.lower().replace('_', '-') in self._BUILT_IN:
+            return True
 
         # Snelle, offline check: is dit hier al gewoon te importeren?
         if self._importable_in_current_process(package_name, operator, version):

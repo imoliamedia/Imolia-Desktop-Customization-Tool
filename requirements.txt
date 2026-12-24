@@ -1,12 +1,8 @@
-PyQt5==5.15.6
-PyQtWebEngine==5.15.6
+PyQt6==6.12.2
+PyQt6-WebEngine==6.140.1
 psutil==7.2.2
-icalendar==5.0.7
-recurring-ical-events==2.0.2
-openai==0.27.0
-# Nieuwere versies van deze pakketten ondersteunen Python 3.9 niet meer.
-requests==2.34.2; python_version >= "3.10"
-requests==2.32.5; python_version < "3.10"
-urllib3==2.8.1; python_version >= "3.10"
-urllib3==2.6.3; python_version < "3.10"
+icalendar==7.3.3
+recurring-ical-events==3.10.3
+requests==2.34.2
+urllib3==2.8.1
 certifi==2026.11.20

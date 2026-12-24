@@ -15,11 +15,15 @@
 
 import functools
 import logging
+import sys
 
-from PyQt5.QtWidgets import (QApplication, QWidget, QVBoxLayout, QDialog, QLabel, QSpinBox, QColorDialog,
-                             QPushButton, QHBoxLayout, QGroupBox)
-from PyQt5.QtCore import Qt, QPoint, QThread, QTimer
-from PyQt5.QtGui import QColor, QPainter, QBrush
+from PyQt6.QtCore import Qt, QPoint, QThread, QTimer
+from PyQt6.QtGui import QBrush, QColor, QPainter
+from PyQt6.QtWidgets import (QApplication, QColorDialog, QDialog, QFormLayout, QGroupBox, QHBoxLayout,
+                             QPushButton, QSpinBox, QVBoxLayout, QWidget)
+
+from src.gui.theme import ColorButton, px, style_window
+from src.utils.i18n import pick, tr
 
 logger = logging.getLogger('DesktopCustomizer.DraggableWidget')
 
@@ -53,8 +57,8 @@ class DraggableWidget(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
-        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.dragging = False
         self.resizing = False
         self.offset = QPoint()
@@ -107,18 +111,18 @@ class DraggableWidget(QWidget):
         super().closeEvent(event)
 
     def mousePressEvent(self, event):
-        if event.button() == Qt.LeftButton:
+        if event.button() == Qt.MouseButton.LeftButton:
             if self.isInResizeArea(event.pos()):
                 self.resizing = True
-                self.setCursor(Qt.SizeFDiagCursor)
+                self.setCursor(Qt.CursorShape.SizeFDiagCursor)
             else:
                 self.dragging = True
-                self.setCursor(Qt.ClosedHandCursor)
+                self.setCursor(Qt.CursorShape.ClosedHandCursor)
             self.offset = event.pos()
 
     def mouseMoveEvent(self, event):
         if self.resizing:
-            global_pos = event.globalPos()
+            global_pos = event.globalPosition().toPoint()
             top_left = self.mapToGlobal(QPoint(0, 0))
             new_size = global_pos - top_left
             self.resize(max(new_size.x(), self.minimumWidth()), 
@@ -131,18 +135,18 @@ class DraggableWidget(QWidget):
             self.save_config()
 
     def mouseReleaseEvent(self, event):
-        if event.button() == Qt.LeftButton:
+        if event.button() == Qt.MouseButton.LeftButton:
             self.dragging = False
             self.resizing = False
-            self.setCursor(Qt.ArrowCursor)
+            self.setCursor(Qt.CursorShape.ArrowCursor)
         self.config['size'] = (self.width(), self.height())
         self.save_config()
 
     def enterEvent(self, event):
-        self.setCursor(Qt.OpenHandCursor)
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
 
     def leaveEvent(self, event):
-        self.setCursor(Qt.ArrowCursor)
+        self.setCursor(Qt.CursorShape.ArrowCursor)
 
     def isInResizeArea(self, pos):
         return (self.width() - self.resize_handle_size <= pos.x() <= self.width() and
@@ -153,7 +157,7 @@ class DraggableWidget(QWidget):
         painter = QPainter(self)
         
         # Teken alleen de resize handle
-        painter.setPen(Qt.NoPen)
+        painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QBrush(QColor(200, 200, 200, 128)))  # Semi-transparante grijze kleur
         painter.drawRect(self.width() - self.resize_handle_size, 
                          self.height() - self.resize_handle_size,
@@ -172,55 +176,74 @@ class DraggableWidget(QWidget):
             self.update()
 
     def openSettings(self):
-        dialog = WidgetSettingsDialog(self)
-        if dialog.exec_():
-            self.updateConfig(dialog.get_config())
+        WidgetSettingsDialog(self).exec()
+
+
+def display_name(widget):
+    """Naam van een widget in de gekozen taal: zijn WIDGET_NAME, anders de naam van de klasse."""
+    module = sys.modules.get(type(widget).__module__)
+    return pick(getattr(module, 'WIDGET_NAME', None), type(widget).__name__)
+
 
 class WidgetSettingsDialog(QDialog):
+    """Basis voor het instellingenvenster van een widget.
+
+    Vul add_custom_section() in met eigen velden (form_section() maakt een net blok) en
+    get_config() met de waarden. Opslaan geeft die door aan updateConfig() van de widget.
+    """
+
     def __init__(self, widget, parent=None):
         super().__init__(parent)
         self.widget = widget
-        self.setWindowTitle(f"{self.widget.__class__.__name__} Settings")
+        self.setWindowTitle(tr('{name} settings', name=display_name(widget)))
+        style_window(self)
         self.initUI()
 
     def initUI(self):
         layout = QVBoxLayout()
-        
+
         self.add_behavior_section(layout)
         self.add_custom_section(layout)
-        
+        layout.addStretch()
+
         button_layout = QHBoxLayout()
-        save_button = QPushButton("Save")
-        save_button.clicked.connect(self.save_settings)
-        cancel_button = QPushButton("Cancel")
+        button_layout.addStretch()
+        cancel_button = QPushButton(tr('Cancel'))
+        cancel_button.setAutoDefault(False)
         cancel_button.clicked.connect(self.reject)
-        button_layout.addWidget(save_button)
         button_layout.addWidget(cancel_button)
-        
+        save_button = QPushButton(tr('Save'))
+        save_button.setObjectName('primary')
+        save_button.setDefault(True)
+        save_button.clicked.connect(self.save_settings)
+        button_layout.addWidget(save_button)
+
         layout.addLayout(button_layout)
         self.setLayout(layout)
+        self.setMinimumWidth(px(420))
+
+    def form_section(self, layout, title):
+        """Voeg een blok met titel toe en geef het formulier erin terug (gebruik addRow)."""
+        group = QGroupBox(title)
+        form = QFormLayout(group)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint)
+        layout.addWidget(group)
+        return form
 
     def add_behavior_section(self, layout):
-        behavior_group = QGroupBox("Behavior")
-        behavior_layout = QVBoxLayout()
-        
-        update_layout = QHBoxLayout()
-        update_layout.addWidget(QLabel("Update interval (seconds):"))
+        form = self.form_section(layout, tr('Behavior'))
         self.update_interval = QSpinBox()
         self.update_interval.setRange(1, 3600)
-        self.update_interval.setValue(self.widget.config.get('update_interval', 60))
-        update_layout.addWidget(self.update_interval)
-        behavior_layout.addLayout(update_layout)
-        
-        behavior_group.setLayout(behavior_layout)
-        layout.addWidget(behavior_group)
+        self.update_interval.setSuffix(' s')
+        self.update_interval.setValue(int(self.widget.config.get('update_interval', 60)))
+        form.addRow(tr('Update interval:'), self.update_interval)
 
     def add_custom_section(self, layout):
         # Deze methode kan door specifieke widgets worden overschreven
         pass
 
     def choose_color(self):
-        color = QColorDialog.getColor()
+        color = QColorDialog.getColor(parent=self)
         if color.isValid():
             self.color_button.setStyleSheet(f"background-color: {color.name()};")
 
@@ -230,7 +253,12 @@ class WidgetSettingsDialog(QDialog):
         self.accept()
 
     def get_config(self):
-        return {
-            'color': self.color_button.palette().button().color().name(),
-            'update_interval': self.update_interval.value()
-        }
+        config = {}
+        button = getattr(self, 'color_button', None)
+        if isinstance(button, ColorButton):
+            config['color'] = button.color()
+        elif button is not None:
+            config['color'] = button.palette().button().color().name()
+        if hasattr(self, 'update_interval'):
+            config['update_interval'] = self.update_interval.value()
+        return config

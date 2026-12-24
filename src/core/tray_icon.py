@@ -13,10 +13,13 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-from PyQt5.QtWidgets import QSystemTrayIcon, QMenu, QAction
-from PyQt5.QtCore import QCoreApplication
-from src.gui.settings_window import SettingsWindow
+from PyQt6.QtCore import QCoreApplication
+from PyQt6.QtWidgets import QMenu, QSystemTrayIcon
+
 from src.config import APP_NAME
+from src.gui.settings_window import SettingsWindow
+from src.utils.i18n import tr
+
 
 class SystemTrayIcon(QSystemTrayIcon):
     def __init__(self, icon, overlay, settings):
@@ -24,37 +27,30 @@ class SystemTrayIcon(QSystemTrayIcon):
         self.setToolTip(APP_NAME)
         self.overlay = overlay
         self.settings = settings
-        self.initUI()
-        self.show()
+        self.settings_window = None
+        self.menu = QMenu()
+        self.setContextMenu(self.menu)
+        self.build_menu()
         self.activated.connect(self.on_tray_icon_activated)
 
-    def initUI(self):
-        menu = QMenu()
-
-        toggle_overlay = QAction(("Toggle Overlay"), self)
-        toggle_overlay.triggered.connect(self.toggle_overlay)
-        menu.addAction(toggle_overlay)
-
-        settings_action = QAction(("Settings"), self)
-        settings_action.triggered.connect(self.open_settings)
-        menu.addAction(settings_action)
-
-        exit_action = QAction(("Exit"), self)
-        exit_action.triggered.connect(QCoreApplication.instance().quit)
-        menu.addAction(exit_action)
-
-        self.setContextMenu(menu)
+    def build_menu(self):
+        """Vul het menu in de huidige taal."""
+        self.menu.clear()
+        self.menu.addAction(tr('Settings…'), self.open_settings)
+        self.menu.addAction(tr('Show or hide widgets'), self.toggle_overlay)
+        self.menu.addSeparator()
+        self.menu.addAction(tr('Exit'), QCoreApplication.instance().quit)
 
     def on_tray_icon_activated(self, reason):
-        if reason == QSystemTrayIcon.Trigger:
+        if reason == QSystemTrayIcon.ActivationReason.Trigger:
             self.toggle_overlay()
 
     def toggle_overlay(self):
-        if self.overlay.isVisible():
-            self.overlay.hide()
-        else:
-            self.overlay.show()
+        self.overlay.setVisible(not self.overlay.isVisible())
 
     def open_settings(self):
-        settings_window = SettingsWindow(self.settings, self.overlay)
-        settings_window.exec_()
+        """Eén venster tegelijk; staat het al open, dan komt het naar voren."""
+        if self.settings_window is None:
+            self.settings_window = SettingsWindow(self.settings, self.overlay)
+            self.settings_window.language_changed.connect(self.build_menu)
+        self.settings_window.open_window()

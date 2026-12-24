@@ -17,109 +17,130 @@
 Pomodoro Timer Widget for Imolia Desktop Customizer
 
 Dependencies:
-PyQt5==5.15.6
+PyQt6>=6.5
 """
 
 import json
-import os
 import logging
-import sys
-import subprocess
-from PyQt5.QtWidgets import (QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QSpinBox,
-                             QGroupBox, QColorDialog)
-from PyQt5.QtCore import QTimer, Qt, pyqtSignal
-from PyQt5.QtGui import QFont, QColor
-from src.utils.draggable_widget import DraggableWidget, WidgetSettingsDialog
+import os
+import time
+
+from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtWidgets import (QApplication, QCheckBox, QHBoxLayout, QLabel, QPushButton, QSpinBox, QVBoxLayout)
+
+from src.utils.draggable_widget import ColorButton, DraggableWidget, WidgetSettingsDialog
+from src.utils.i18n import translator
+
+WIDGET_NAME = {'en': 'Pomodoro timer', 'nl': 'Pomodoro-timer'}
+WIDGET_DESCRIPTION = {'en': 'Work in blocks, with a short break in between.',
+                      'nl': 'Werk in blokken, met telkens een korte pauze.'}
+WIDGET_ICON = '🍅'
+
+t = translator(nl={
+    'Ready to start': 'Klaar om te beginnen',
+    'Work': 'Werken',
+    'Break': 'Pauze',
+    'Long break': 'Lange pauze',
+    '{phase} (paused)': '{phase} (gepauzeerd)',
+    'Start': 'Start',
+    'Pause': 'Pauzeren',
+    'Resume': 'Verder',
+    'Stop': 'Stoppen',
+    'Finished today: {count}': 'Vandaag klaar: {count}',
+    'Duration': 'Duur',
+    'Work:': 'Werken:',
+    'Break:': 'Pauze:',
+    'Long break:': 'Lange pauze:',
+    'Long break after:': 'Lange pauze na:',
+    ' blocks': ' blokken',
+    'Other': 'Overig',
+    'Play a sound when a block ends': 'Geluid afspelen als een blok voorbij is',
+    'Color:': 'Kleur:',
+})
 
 logger = logging.getLogger('DesktopCustomizer.PomodoroWidget')
 
-class PomodoroTimer(DraggableWidget):
-    timer_update = pyqtSignal(int)
+DEFAULT_CONFIG = {
+    'work_duration': 25,
+    'break_duration': 5,
+    'long_break_duration': 15,
+    'blocks_before_long_break': 4,
+    'sound': True,
+    'color': '#FF6347',
+    'size': (250, 170),
+    'position': (100, 100),
+}
+WORK, BREAK, LONG_BREAK = 'Work', 'Break', 'Long break'
+_DURATION_KEYS = {WORK: 'work_duration', BREAK: 'break_duration', LONG_BREAK: 'long_break_duration'}
 
+
+def _path(filename):
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), filename)
+
+
+class PomodoroTimer(DraggableWidget):
     def __init__(self):
-        logger.debug("Initializing PomodoroTimer")
         super().__init__()
-        self.config = self.load_config()
+        self.phase = None           # None = gestopt
+        self.blocks_done = 0
+        self.blocks_date = time.localtime()[:3]
+        self.remaining_time = 0
+        self._ends_at = None        # None = gepauzeerd of gestopt
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update_timer)
-        self.remaining_time = 0
-        self.is_work_phase = True
         self.initUI()
-        logger.debug("PomodoroTimer initialized successfully")
-
-    @staticmethod
-    def install_dependencies():
-        logger.info("Installing dependencies for Pomodoro Timer widget")
-        try:
-            # Gebruik sys.executable om het huidige Python-interpreterpad te krijgen
-            python_executable = sys.executable
-            pip_command = [python_executable, "-m", "pip", "install", "PyQt5==5.15.6"]
-            
-            result = subprocess.run(pip_command, capture_output=True, text=True, check=True)
-            logger.info(f"Pip install output: {result.stdout}")
-            return True
-        except subprocess.CalledProcessError as e:
-            logger.error(f"Error installing dependencies: {e}")
-            logger.error(f"Pip install error output: {e.stderr}")
-            return False
 
     def load_config(self):
-        config_path = os.path.join(os.path.dirname(__file__), 'pomodoro_timer_config.json')
-        default_config = {
-            'work_duration': 25,
-            'break_duration': 5,
-            'color': '#FF6347',
-            'size': (250, 150),
-            'position': (100, 100)
-        }
-        if os.path.exists(config_path):
-            with open(config_path, 'r') as f:
-                loaded_config = json.load(f)
-                default_config.update(loaded_config)
-        return default_config
+        config = dict(DEFAULT_CONFIG)
+        try:
+            with open(_path('pomodoro_timer_config.json'), encoding='utf-8') as f:
+                config.update(json.load(f))
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError) as e:
+            logger.error(f"Kon de instellingen niet lezen: {e}")
+        return config
 
     def save_config(self):
-        config_path = os.path.join(os.path.dirname(__file__), 'pomodoro_timer_config.json')
-        with open(config_path, 'w') as f:
-            json.dump(self.config, f)
+        try:
+            with open(_path('pomodoro_timer_config.json'), 'w', encoding='utf-8') as f:
+                json.dump(self.config, f)
+        except OSError as e:
+            logger.error(f"Kon de instellingen niet opslaan: {e}")
 
     def initUI(self):
-        layout = QVBoxLayout()
-
-        self.timer_label = QLabel("25:00")
-        self.timer_label.setAlignment(Qt.AlignCenter)
-        self.timer_label.setStyleSheet("font-size: 36px; font-weight: bold;")
+        # Eén geheel in plaats van losse blokjes: teken de achtergrond uit updateStyle().
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, False)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        layout = QVBoxLayout(self)
+        self.timer_label = QLabel()
+        self.timer_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.timer_label.setStyleSheet('font-size: 36px; font-weight: bold;')
         layout.addWidget(self.timer_label)
-
-        self.status_label = QLabel("Ready to start")
-        self.status_label.setAlignment(Qt.AlignCenter)
+        self.status_label = QLabel()
+        self.status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.status_label)
+        self.count_label = QLabel()
+        self.count_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.count_label)
 
-        button_layout = QHBoxLayout()
-        self.start_button = QPushButton("Start")
-        self.start_button.clicked.connect(self.start_timer)
-        button_layout.addWidget(self.start_button)
-
-        self.stop_button = QPushButton("Stop")
+        buttons = QHBoxLayout()
+        self.start_button = QPushButton()
+        self.start_button.clicked.connect(self.start_or_pause)
+        buttons.addWidget(self.start_button)
+        self.stop_button = QPushButton(t('Stop'))
         self.stop_button.clicked.connect(self.stop_timer)
-        self.stop_button.setEnabled(False)
-        button_layout.addWidget(self.stop_button)
+        buttons.addWidget(self.stop_button)
+        layout.addLayout(buttons)
 
-        layout.addLayout(button_layout)
-
-        self.setLayout(layout)
-        
-        self.setMinimumSize(200, 100)
-        size = self.config.get('size', (250, 150))
-        self.resize(*size)
-        
-        position = self.config.get('position', (100, 100))
-        self.move(*position)
-        
+        self.setMinimumSize(200, 150)
+        self.resize(*self.config['size'])
+        self.move(*self.config['position'])
         self.updateStyle()
+        self.update_display()
 
     def updateStyle(self):
-        color = self.config.get('color', '#FF6347')
+        color = self.config['color']
         self.setStyleSheet(f"""
             QWidget {{
                 background-color: {color};
@@ -142,58 +163,77 @@ class PomodoroTimer(DraggableWidget):
             }}
         """)
 
-    def start_timer(self):
-        logger.debug("Starting timer")
-        if not self.timer.isActive():
-            self.is_work_phase = True
-            self.remaining_time = self.config['work_duration'] * 60
-            self.timer.start(1000)
-            self.start_button.setEnabled(False)
-            self.stop_button.setEnabled(True)
-            self.status_label.setText("Work phase")
+    def _begin(self, phase):
+        self.phase = phase
+        self.remaining_time = self.config[_DURATION_KEYS[phase]] * 60
+        self._run()
+
+    def _run(self):
+        # Met een eindtijd in plaats van aftellen: zo blijft de timer juist lopen,
+        # ook als de pc het even te druk heeft voor een tik.
+        self._ends_at = time.monotonic() + self.remaining_time
+        self.timer.start(250)
         self.update_display()
 
+    def start_or_pause(self):
+        if self.phase is None:
+            self._begin(WORK)
+        elif self._ends_at is None:
+            self._run()
+        else:
+            self.update_timer()
+            self.timer.stop()
+            self._ends_at = None
+            self.update_display()
+
     def stop_timer(self):
-        logger.debug("Stopping timer")
         self.timer.stop()
-        self.start_button.setEnabled(True)
-        self.stop_button.setEnabled(False)
-        self.status_label.setText("Timer stopped")
+        self.phase = self._ends_at = None
         self.update_display()
 
     def update_timer(self):
-        self.remaining_time -= 1
+        if self._ends_at is None:
+            return
+        self.remaining_time = max(0, round(self._ends_at - time.monotonic()))
         if self.remaining_time <= 0:
             self.switch_phase()
         self.update_display()
 
     def switch_phase(self):
-        logger.debug("Switching phase")
-        if self.is_work_phase:
-            self.is_work_phase = False
-            self.remaining_time = self.config['break_duration'] * 60
-            self.status_label.setText("Break phase")
+        if self.phase == WORK:
+            today = time.localtime()[:3]
+            if today != self.blocks_date:
+                self.blocks_date, self.blocks_done = today, 0
+            self.blocks_done += 1
+            is_long = self.blocks_done % self.config['blocks_before_long_break'] == 0
+            self._begin(LONG_BREAK if is_long else BREAK)
         else:
-            self.is_work_phase = True
-            self.remaining_time = self.config['work_duration'] * 60
-            self.status_label.setText("Work phase")
+            self._begin(WORK)
+        if self.config['sound']:
+            QApplication.beep()
 
     def update_display(self):
-        minutes, seconds = divmod(self.remaining_time, 60)
-        self.timer_label.setText(f"{minutes:02d}:{seconds:02d}")
+        seconds = self.config['work_duration'] * 60 if self.phase is None else self.remaining_time
+        self.timer_label.setText(f'{seconds // 60:02d}:{seconds % 60:02d}')
+        if self.phase is None:
+            status, action = t('Ready to start'), t('Start')
+        elif self._ends_at is None:
+            status, action = t('{phase} (paused)', phase=t(self.phase)), t('Resume')
+        else:
+            status, action = t(self.phase), t('Pause')
+        self.status_label.setText(status)
+        self.start_button.setText(action)
+        self.stop_button.setEnabled(self.phase is not None)
+        self.count_label.setText(t('Finished today: {count}', count=self.blocks_done))
 
     def updateConfig(self, new_config):
-        logger.debug(f"Updating config: {new_config}")
         self.config.update(new_config)
         self.updateStyle()
+        self.update_display()
         self.save_config()
 
     def openSettings(self):
-        logger.debug("Opening settings dialog")
-        dialog = PomodoroSettingsDialog(self)
-        if dialog.exec_():
-            new_config = dialog.get_config()
-            self.updateConfig(new_config)
+        PomodoroSettingsDialog(self).exec()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -205,73 +245,37 @@ class PomodoroTimer(DraggableWidget):
         self.config['position'] = (self.x(), self.y())
         self.save_config()
 
+
 class PomodoroSettingsDialog(WidgetSettingsDialog):
-    def __init__(self, widget, parent=None):
-        super().__init__(widget, parent)
-        logger.debug("Initializing PomodoroSettingsDialog")
+    def add_behavior_section(self, layout):
+        config = self.widget.config
+        form = self.form_section(layout, t('Duration'))
+        self.spins = {}
+        for key, label, maximum, suffix in (
+                ('work_duration', t('Work:'), 120, ' min'),
+                ('break_duration', t('Break:'), 60, ' min'),
+                ('long_break_duration', t('Long break:'), 120, ' min'),
+                ('blocks_before_long_break', t('Long break after:'), 10, t(' blocks'))):
+            spin = QSpinBox()
+            spin.setRange(1, maximum)
+            spin.setSuffix(suffix)
+            spin.setValue(int(config[key]))
+            form.addRow(label, spin)
+            self.spins[key] = spin
 
     def add_custom_section(self, layout):
-        custom_group = QGroupBox("Pomodoro Settings")
-        custom_layout = QVBoxLayout()
-        
-        work_layout = QHBoxLayout()
-        work_layout.addWidget(QLabel("Work duration (minutes):"))
-        self.work_spin = QSpinBox()
-        self.work_spin.setRange(1, 60)
-        self.work_spin.setValue(self.widget.config['work_duration'])
-        work_layout.addWidget(self.work_spin)
-        custom_layout.addLayout(work_layout)
-        
-        break_layout = QHBoxLayout()
-        break_layout.addWidget(QLabel("Break duration (minutes):"))
-        self.break_spin = QSpinBox()
-        self.break_spin.setRange(1, 30)
-        self.break_spin.setValue(self.widget.config['break_duration'])
-        break_layout.addWidget(self.break_spin)
-        custom_layout.addLayout(break_layout)
-
-        # Eigen kleurknop i.p.v. te vertrouwen op WidgetSettingsDialog's
-        # standaard get_config(): die verwacht een self.color_button die
-        # hier nooit werd aangemaakt, waardoor Opslaan altijd crashte met
-        # een AttributeError.
-        color_layout = QHBoxLayout()
-        color_layout.addWidget(QLabel("Color:"))
-        self.color_button = QPushButton()
-        self.color_button.setStyleSheet(
-            f"background-color: {self.widget.config.get('color', '#FF6347')};")
-        self.color_button.clicked.connect(self.choose_color)
-        color_layout.addWidget(self.color_button)
-        custom_layout.addLayout(color_layout)
-
-        custom_group.setLayout(custom_layout)
-        layout.addWidget(custom_group)
-
-    def choose_color(self):
-        color = QColorDialog.getColor(QColor(self.widget.config.get('color', '#FF6347')))
-        if color.isValid():
-            self.color_button.setStyleSheet(f"background-color: {color.name()};")
-            self.widget.config['color'] = color.name()
+        form = self.form_section(layout, t('Other'))
+        self.sound_check = QCheckBox(t('Play a sound when a block ends'))
+        self.sound_check.setChecked(bool(self.widget.config['sound']))
+        form.addRow(self.sound_check)
+        self.color_button = ColorButton(self.widget.config['color'])
+        form.addRow(t('Color:'), self.color_button)
 
     def get_config(self):
-        return {
-            'color': self.widget.config.get('color', '#FF6347'),
-            'update_interval': self.update_interval.value(),
-            'work_duration': self.work_spin.value(),
-            'break_duration': self.break_spin.value()
-        }
+        config = {key: spin.value() for key, spin in self.spins.items()}
+        config.update(sound=self.sound_check.isChecked(), color=self.color_button.color())
+        return config
+
 
 # Important: The class must be named 'Widget' for the loader to recognize it
 Widget = PomodoroTimer
-
-if __name__ == "__main__":
-    import sys
-    from PyQt5.QtWidgets import QApplication
-    
-    if not PomodoroTimer.install_dependencies():
-        logger.error("Failed to install dependencies. Exiting.")
-        sys.exit(1)
-    
-    app = QApplication(sys.argv)
-    widget = Widget()
-    widget.show()
-    sys.exit(app.exec_())

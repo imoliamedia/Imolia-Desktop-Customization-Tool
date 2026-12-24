@@ -7,7 +7,9 @@ from unittest import mock
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from PyQt5.QtWidgets import QApplication
+from PyQt6.QtWidgets import QApplication
+
+from src.utils import i18n
 
 _app = QApplication.instance() or QApplication([])
 
@@ -17,6 +19,14 @@ _WIDGET_FILE = os.path.join(
 _spec = importlib.util.spec_from_file_location('google_calendar_widget_under_test', _WIDGET_FILE)
 calendar_module = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(calendar_module)
+
+
+def setUpModule():
+    i18n.set_language('nl')
+
+
+def tearDownModule():
+    i18n.set_language('en')
 
 URL = 'http://example.invalid/test.ics'
 
@@ -111,7 +121,7 @@ class TestCalendarFetchesInTheBackground(unittest.TestCase):
             self.assertTrue(_wait_until(lambda: not self.widget._fetching))
         self.assertIsNone(self.widget._events)
         self.assertFalse(self.widget.events_loaded)
-        self.assertIn('Fout bij laden', self.widget.eventList.item(0).text())
+        self.assertIn('Kon de agenda niet laden', self.widget.eventList.item(0).text())
 
     def test_errors_are_shown_when_the_user_asked_for_a_refresh(self):
         error = calendar_module.requests.exceptions.ConnectionError('geen internet')
@@ -131,7 +141,7 @@ class TestCalendarFetchesInTheBackground(unittest.TestCase):
     def test_lists_say_loading_until_the_first_download_is_done(self):
         self.widget._events = None
         self.widget.showUpcomingEvents()
-        self.assertEqual(self.widget.eventList.item(0).text(), 'Agenda gebeurtenissen laden...')
+        self.assertEqual(self.widget.eventList.item(0).text(), 'Afspraken laden…')
 
     def test_a_change_made_during_a_download_is_fetched_afterwards(self):
         calls = []

@@ -12,8 +12,8 @@ jobs:
     strategy:
       fail-fast: false  # ook de andere Python-versie laten draaien als één faalt
       matrix:
-        # 3.9 = oudste ondersteunde versie, 3.12 = de versie waarop de app draait
-        python-version: ["3.9", "3.12"]
+        # 3.10 = oudste ondersteunde versie, 3.12 = de versie waarop de app draait
+        python-version: ["3.10", "3.12"]
     steps:
     - uses: actions/checkout@v4
     - name: Set up Python ${{ matrix.python-version }}

@@ -13,6 +13,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import ast
 import os
 import sys
 import re
@@ -20,11 +21,33 @@ import json
 import logging
 import importlib.util
 import importlib.machinery
-from pathlib import Path
-from PyQt5.QtCore import QObject, pyqtSignal, QThread
+from PyQt6.QtCore import QObject, pyqtSignal, QThread
+from src.utils import pyqt5_compat
+from src.utils.i18n import pick, tr
 from src.utils.package_manager import PackageManager
 
 logger = logging.getLogger('DesktopCustomizer.WidgetLoader')
+
+WIDGET_ENTRY_POINT_RE = re.compile(r'Widget\s*=\s*\w+|^class Widget\b', re.MULTILINE)
+_METADATA_NAMES = ('WIDGET_NAME', 'WIDGET_DESCRIPTION', 'WIDGET_ICON')
+
+
+def parse_metadata(file_path):
+    """Lees WIDGET_NAME, WIDGET_DESCRIPTION en WIDGET_ICON zonder de widget uit te voeren.
+
+    Naam en beschrijving zijn een tekst, of een woordenboek per taal: {'en': ..., 'nl': ...}.
+    """
+    found = {}
+    try:
+        with open(file_path, 'r', encoding='utf-8') as file:
+            tree = ast.parse(file.read())
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name) \
+                    and node.targets[0].id in _METADATA_NAMES:
+                found[node.targets[0].id] = ast.literal_eval(node.value)
+    except (OSError, SyntaxError, ValueError) as e:
+        logger.warning(f"Kon de gegevens van {os.path.basename(file_path)} niet lezen: {e}")
+    return found
 
 def parse_dependencies(file_path):
     """
@@ -34,7 +57,7 @@ def parse_dependencies(file_path):
         file_path (str): Path to the widget Python file
         
     Returns:
-        list: List of dependency strings (e.g., ["PyQt5==5.15.6", "requests==2.28.1"])
+        list: List of dependency strings (e.g., ["PyQt6>=6.5", "requests==2.28.1"])
     """
     dependencies = []
     try:
@@ -69,17 +92,13 @@ def parse_dependencies(file_path):
     except Exception as e:
         logger.error(f"Error parsing dependencies from {file_path}: {str(e)}")
         
-    # Ensure PyQt5 is always included
-    if not any(dep.startswith('PyQt5') for dep in dependencies):
-        dependencies.append('PyQt5==5.15.6')
-        
     logger.info(f"Parsed dependencies for {os.path.basename(file_path)}: {dependencies}")
     return dependencies
 
 
 def is_valid_widget_file(file_path):
     """
-    Check if a file is a valid widget file by looking for the 'Widget =' assignment.
+    Check if a file is a valid widget file by looking for 'Widget = ...' or 'class Widget'.
     
     Args:
         file_path (str): Path to the file to check
@@ -90,8 +109,7 @@ def is_valid_widget_file(file_path):
     try:
         with open(file_path, 'r', encoding='utf-8') as file:
             content = file.read()
-            # Look for Widget = ClassName pattern
-            return bool(re.search(r'Widget\s*=\s*\w+', content))
+            return bool(WIDGET_ENTRY_POINT_RE.search(content))
     except Exception as e:
         logger.error(f"Error checking if {file_path} is a valid widget file: {str(e)}")
         return False
@@ -113,17 +131,16 @@ class DependencyWorker(QThread):
         try:
             total_deps = len(self.dependencies)
             for i, dep in enumerate(self.dependencies, 1):
-                self.status_update.emit(f"Installeren van {dep}...")
+                self.status_update.emit(tr('Installing {name}…', name=dep))
                 self.progress_update.emit(i, total_deps)
                 success, message = self.package_manager.install_package(dep)
                 if not success:
-                    self.finished.emit(False, f"Fout bij installeren van {dep}: {message}")
+                    self.finished.emit(False, tr('Could not install {name}: {error}', name=dep, error=message))
                     return
                     
             # Update widget dependencies
             self.package_manager.install_dependencies(self.widget_name, self.dependencies)
             
-            self.status_update.emit("Installatie voltooid.")
             self.progress_update.emit(total_deps, total_deps)
             self.finished.emit(True, "")
         except Exception as e:
@@ -133,18 +150,35 @@ class DependencyWorker(QThread):
 
 class WidgetInfo:
     """Store information about a widget."""
-    def __init__(self, name, path, dependencies=None, display_name=None):
+    def __init__(self, name, path, dependencies=None):
         self.name = name
         self.path = path
-        self.dependencies = dependencies or []
-        self.display_name = display_name or self.generate_display_name()
         self.installed = False
         self.error_message = ""
-        self.mtime = os.path.getmtime(path) if os.path.exists(path) else 0
-        
-    def generate_display_name(self):
-        """Generate a display name from the widget file name."""
-        return ' '.join(word.capitalize() for word in self.name.replace('_', ' ').split())
+        self.refresh(dependencies)
+
+    def refresh(self, dependencies=None):
+        """Lees de gegevens opnieuw uit het bestand."""
+        self.dependencies = dependencies or []
+        self.mtime = os.path.getmtime(self.path) if os.path.exists(self.path) else 0
+        metadata = parse_metadata(self.path)
+        self._title = metadata.get('WIDGET_NAME')
+        self._description = metadata.get('WIDGET_DESCRIPTION')
+        self.symbol = metadata.get('WIDGET_ICON')
+        self.is_copy = False  # een andere widget heeft dezelfde naam
+
+    def title(self):
+        """Naam in de gekozen taal. Kopieën van een widget krijgen hun bestandsnaam erbij."""
+        title = pick(self._title)
+        if not title:
+            return self.name_from_file()
+        return f"{title} ({self.name_from_file()})" if self.is_copy else title
+
+    def description(self):
+        return pick(self._description)
+
+    def name_from_file(self):
+        return ' '.join(word[:1].upper() + word[1:] for word in self.name.replace('_', ' ').split())
 
 
 class WidgetManager(QObject):
@@ -165,6 +199,9 @@ class WidgetManager(QObject):
         
         logger.info(f"Initializing WidgetManager with widget directory: {self.widget_dir}")
         
+        # Widgets die nog voor PyQt5 geschreven zijn, krijgen PyQt6 met de oude namen erbij.
+        pyqt5_compat.install()
+
         # Initialize package manager
         self.package_manager = PackageManager()
         
@@ -177,12 +214,13 @@ class WidgetManager(QObject):
         # Dictionary of dependency installation workers
         self.installation_workers = {}
         
-        # Add packages directory to sys.path to ensure widgets can find dependencies
+        # Achteraan toevoegen: de pakketten van de app zelf gaan voor, zodat een oude
+        # versie in deze map (bv. van een vroegere widget) ze niet kan vervangen.
         package_paths = self.package_manager.get_package_paths()
         for path in package_paths:
             if path not in sys.path:
                 logger.info(f"Adding package path to sys.path: {path}")
-                sys.path.insert(0, path)
+                sys.path.append(path)
         
         # Add widget directory to sys.path temporarily for importing
         if self.widget_dir not in sys.path:
@@ -232,9 +270,7 @@ class WidgetManager(QObject):
                             # oneindig bleef doorlussen (RecursionError).
                             current_mtime = os.path.getmtime(file_path)
                             if current_mtime > widget_info.mtime:
-                                widget_info.mtime = current_mtime
-                                dependencies = parse_dependencies(file_path)
-                                widget_info.dependencies = dependencies
+                                widget_info.refresh(parse_dependencies(file_path))
                                 widget_info.installed = False
                                 self.widget_updated.emit(widget_name)
                         
@@ -246,6 +282,8 @@ class WidgetManager(QObject):
                         # Add to current widgets
                         current_widgets.add(widget_name)
             
+            self._mark_copies()
+
             # Detect removed widgets
             for widget_name in previous_widgets - current_widgets:
                 if widget_name in self.available_widgets:
@@ -258,6 +296,16 @@ class WidgetManager(QObject):
             logger.error(f"Error scanning widgets: {str(e)}")
             return []
     
+    def _mark_copies(self):
+        """Een gekopieerd widgetbestand (bv. één dashboard per toestel) heeft dezelfde naam als het origineel."""
+        by_title = {}
+        for info in self.available_widgets.values():
+            if info._title:
+                by_title.setdefault(str(info._title), []).append(info)
+        for infos in by_title.values():
+            for info in infos:
+                info.is_copy = len(infos) > 1
+
     def get_available_widgets(self):
         """Get a list of available widget names."""
         return list(self.available_widgets.keys())
@@ -296,7 +344,7 @@ class WidgetManager(QObject):
             
         # Start a worker thread to install dependencies
         logger.info(f"Starting installation of dependencies for widget {widget_name}")
-        self.install_status.emit(widget_name, "Voorbereiden installatie...")
+        self.install_status.emit(widget_name, tr('Preparing installation…'))
         
         worker = DependencyWorker(self.package_manager, widget_name, widget_info.dependencies)
         worker.status_update.connect(lambda msg: self.install_status.emit(widget_name, msg))
@@ -357,7 +405,7 @@ class WidgetManager(QObject):
             path_added = []
             for path in package_paths:
                 if path not in sys.path:
-                    sys.path.insert(0, path)
+                    sys.path.append(path)
                     path_added.append(path)
             
             # Import the module
@@ -408,7 +456,7 @@ class WidgetManager(QObject):
             for path in package_paths:
                 if path not in sys.path:
                     logger.info(f"Adding package path to sys.path: {path}")
-                    sys.path.insert(0, path)
+                    sys.path.append(path)
             
             # Load module
             module = self.load_widget_module(widget_name)

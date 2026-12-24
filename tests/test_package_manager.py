@@ -57,7 +57,7 @@ class TestParsePackageSpec(unittest.TestCase):
         self.assertEqual(self._parse('requests==2.28.1'), ('requests', '==', '2.28.1'))
 
     def test_minimum_version(self):
-        self.assertEqual(self._parse('PyQt5>=5.15.0'), ('PyQt5', '>=', '5.15.0'))
+        self.assertEqual(self._parse('PyQt6>=5.15.0'), ('PyQt6', '>=', '5.15.0'))
 
     def test_compatible_release(self):
         self.assertEqual(self._parse('icalendar~=5.0.7'), ('icalendar', '~=', '5.0.7'))
@@ -85,10 +85,10 @@ class TestImportableInCurrentProcess(unittest.TestCase):
     def test_nonexistent_module_is_not_available(self):
         self.assertFalse(self._check('this_module_does_not_exist_xyz'))
 
-    def test_import_name_override_for_pyqtwebengine(self):
+    def test_import_name_override_for_webengine(self):
         self.assertEqual(
-            PackageManager._IMPORT_NAME_OVERRIDES['pyqtwebengine'],
-            'PyQt5.QtWebEngineWidgets',
+            PackageManager._IMPORT_NAME_OVERRIDES['pyqt6-webengine'],
+            'PyQt6.QtWebEngineWidgets',
         )
 
     def test_hyphenated_package_name_is_normalized_for_import(self):

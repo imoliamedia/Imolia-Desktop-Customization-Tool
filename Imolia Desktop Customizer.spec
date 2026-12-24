@@ -1,28 +1,29 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 
-# Belangrijk: 'widgets' stond hier eerder NIET in datas, waardoor de
-# gebouwde executable geen enkele standaard-widget bevatte - een verse
-# installatie kreeg zo altijd een volledig lege overlay. runtime_hooks
-# stond ook leeg, waardoor runtime_hook.py nooit uitgevoerd werd.
-# PyQt5.QtWebEngineWidgets (voor de ESP32 Web Dashboard widget) en openai
-# (voor de LLM Chat widget) ontbraken in hiddenimports, waardoor die
-# widgets bij elke start via de embedded Python probeerden te installeren
-# in plaats van al gewoon aanwezig te zijn.
-# imaplib, html.parser (Gmail Inbox widget: mails lezen) en winsound (meldingsgeluid) zijn standaard-
-# bibliotheekmodules die PyInstaller alleen meeneemt als de app zelf ze
-# importeert - widgets worden pas tijdens het draaien geladen, dus zonder
-# hiddenimports ontbraken ze in de exe (ModuleNotFoundError: imaplib).
+# De widgets worden pas tijdens het draaien geladen, dus PyInstaller ziet niet wat ze
+# importeren. Alles wat een meegeleverde widget nodig heeft en de app zelf niet gebruikt,
+# moet daarom in hiddenimports staan: anders ontbreekt het in de exe (zo ontbrak imaplib ooit).
+# De extra Qt-modules zijn er voor eigen widgets van gebruikers, ook die nog PyQt5 importeren
+# (zie src/utils/pyqt5_compat.py). PyQt5 zelf mag er nooit in.
+hiddenimports = [
+    'PyQt6.QtCore', 'PyQt6.QtGui', 'PyQt6.QtWidgets', 'PyQt6.QtNetwork', 'PyQt6.QtPrintSupport',
+    'PyQt6.QtSvg', 'PyQt6.QtSvgWidgets', 'PyQt6.QtWebChannel', 'PyQt6.QtWebEngineCore',
+    'PyQt6.QtWebEngineWidgets', 'PyQt6.sip',
+    'psutil', 'icalendar', 'recurring_ical_events', 'requests',
+    'imaplib', 'winsound', 'html.parser', 'email.header', 'email.utils',
+]
+
 a = Analysis(
     ['main.py'],
     pathex=[],
     binaries=[],
     datas=[('resources', 'resources'), ('src', 'src'), ('widgets', 'widgets'), ('embedded_python', 'embedded_python')],
-    hiddenimports=['PyQt5', 'PyQt5.QtWidgets', 'PyQt5.QtCore', 'PyQt5.QtGui', 'PyQt5.QtWebEngineWidgets', 'psutil', 'json', 'importlib', 'icalendar', 'recurring_ical_events', 'requests', 'openai', 'imaplib', 'winsound', 'html.parser'],
+    hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=['runtime_hook.py'],
-    excludes=[],
+    excludes=['PyQt5'],
     noarchive=False,
     optimize=0,
 )

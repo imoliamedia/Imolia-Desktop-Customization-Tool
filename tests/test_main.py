@@ -5,9 +5,9 @@ from unittest import mock
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from PyQt5 import sip
-from PyQt5.QtCore import QEvent
-from PyQt5.QtWidgets import QApplication, QWidget
+from PyQt6 import sip
+from PyQt6.QtCore import QEvent
+from PyQt6.QtWidgets import QApplication, QWidget
 
 import main
 from src.utils.widget_loader import WidgetManager
@@ -42,7 +42,7 @@ class TestDeactivatingAWidget(unittest.TestCase):
             widget = QWidget(overlay)
             manager.active_widgets['test'] = widget
             manager.deactivate_widget('test')
-            _app.sendPostedEvents(widget, QEvent.DeferredDelete)
+            _app.sendPostedEvents(widget, QEvent.Type.DeferredDelete)
             self.assertTrue(sip.isdeleted(widget))
             self.assertNotIn('test', manager.active_widgets)
 

@@ -25,7 +25,7 @@ from src.config import APP_NAME
 
 logger = logging.getLogger('DesktopCustomizer.WidgetSeeder')
 
-_WIDGET_ENTRY_POINT_RE = re.compile(r'Widget\s*=\s*\w+')
+_WIDGET_ENTRY_POINT_RE = re.compile(r'Widget\s*=\s*\w+|^class Widget\b', re.MULTILINE)
 
 
 def find_bundled_widgets_dir():
@@ -62,7 +62,7 @@ def find_bundled_widgets_dir():
 def _looks_like_widget_file(file_path):
     """Zelfde check als WidgetManager.is_valid_widget_file, hier los
     gehouden om geen afhankelijkheid richting widget_loader.py nodig te
-    hebben (die op zijn beurt PyQt5 importeert)."""
+    hebben (die op zijn beurt PyQt6 importeert)."""
     try:
         with open(file_path, 'r', encoding='utf-8') as f:
             return bool(_WIDGET_ENTRY_POINT_RE.search(f.read()))
