@@ -8,7 +8,7 @@ By contributing to this project, you agree that your contributions will be licen
 
 ## Getting started
 
-1. Install Python 3.9 or newer (the program runs on 3.12, CI tests 3.9 and 3.12). The program is for Windows.
+1. Install Python 3.10 or newer (the program runs on 3.12, CI tests 3.10 and 3.12). The program is for Windows.
 2. Fork and clone the repository, then:
    ```
    pip install -r requirements.txt
@@ -33,7 +33,7 @@ Write commit messages with a short summary line in the imperative ("Fix ...", "A
 - Follow the [PEP 8](https://peps.python.org/pep-0008/) style guide for Python code.
 - Use meaningful variable and function names.
 - Comment where it helps, especially to explain *why* something is done. Comments may be in English or Dutch (the existing code has both); new documentation is in English.
-- Write code that runs on **Python 3.9** (no `match` statements, no `X | Y` type unions): CI runs it there.
+- Write code that runs on **Python 3.10**: CI runs it there.
 - The program's interface is partly Dutch. Keep the language consistent within a window or dialog.
 - Do not block the UI thread with slow work, and never write secrets or user content to the log (see the [Widget Development Guide](docs/WIDGET_DEVELOPMENT.md)).
 
@@ -41,7 +41,7 @@ Write commit messages with a short summary line in the imperative ("Fix ...", "A
 
 - If you add or change behavior, add or update tests. The rules for writing tests that behave well in CI (especially for Qt widgets) are in [tests/README.md](tests/README.md).
 - Tests must never use the real network or real accounts.
-- CI runs `python -m unittest discover tests` on Python 3.9 and 3.12 for every push and pull request; both must pass.
+- CI runs `python -m unittest discover tests` on Python 3.10 and 3.12 for every push and pull request; both must pass.
 
 ## Documentation and the changelog
 

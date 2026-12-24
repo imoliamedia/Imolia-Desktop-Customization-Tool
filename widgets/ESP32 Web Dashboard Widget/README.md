@@ -1,4 +1,4 @@
-# ESP32 Web Dashboard Widget
+# Web Dashboard Widget
 
 Shows the web interface of a device on your local network - for example an ESP32 project with a built-in web server such as a climate cabinet or a hydroponics system, a 3D printer's Mainsail/Fluidd page, or any other homemade dashboard - directly as a widget on your desktop. Always visible, without opening a browser window.
 
@@ -6,37 +6,36 @@ This widget has no screenshot on purpose: it shows **whatever web page you point
 
 ## Features
 
-- Add one or more *systems*, each with a name and an IP address (or a full URL).
-- Switch between systems with the drop-down at the top of the widget.
-- Click **Herlaad** (Reload) to refresh the current page.
-- The widget remembers which system you looked at last, and the size and position of its window.
+- Add one or more *devices*, each with a name and an IP address (or a full URL).
+- Switch between devices with the drop-down at the top of the widget.
+- Click **Reload** to refresh the current page.
+- The widget remembers which device you looked at last, and the size and position of its window.
 
 ## Requirements
 
-This widget uses `QWebEngineView` to display web pages, so besides `PyQt5` it needs `PyQtWebEngine`:
+This widget uses `QWebEngineView` to display web pages, so besides `PyQt6` it needs `PyQt6-WebEngine`:
 
 ```
-PyQt5==5.15.6
-PyQtWebEngine==5.15.6
+PyQt6>=6.5
+PyQt6-WebEngine>=6.5
 ```
 
-The packaged program already contains it. If `PyQtWebEngine` is not available, the widget shows a clear message (*QtWebEngine is niet geïnstalleerd*) instead of crashing.
+The packaged program already contains it. If `PyQt6-WebEngine` is not available, the widget shows a clear message instead of crashing.
 
-## Adding a system
+## Adding a device
 
-1. Right-click the tray icon, choose **Settings**, tick **Esp32 Web Dashboard** and click **Opslaan**.
-2. Open **Settings** again and click the settings button on the widget's row.
-3. Click **Nieuw systeem** (New system).
-4. Enter a recognizable name (for example "Climate cabinet") and the local IP address of the device (for example `192.168.1.50`, with or without a port such as `192.168.1.50:80`).
-5. Click **Bijwerken** (Update) to confirm the name and address, and close the dialog with **Save** to keep them. To remove a system, select it and click **Verwijderen** (Delete).
+1. Right-click the tray icon, choose **Settings…** and switch the widget on.
+2. Click the gear button of the widget, then **Add**.
+3. Enter a recognizable name (for example "Climate cabinet") and the local IP address of the device (for example `192.168.1.50`, with or without a port such as `192.168.1.50:80`).
+4. Click **Save**. To delete a device, select it and click **Remove**.
 
 ## Several dashboards visible at the same time
 
-The drop-down lets you switch between systems, but shows only one at a time. Want your climate cabinet and two 3D printers **all at once**, in separate windows?
+The drop-down lets you switch between devices, but shows only one at a time. Want your climate cabinet and two 3D printers **all at once**, in separate windows?
 
 1. Copy `esp32_web_dashboard.py` in your widgets folder (`Documents\Imolia Desktop Customizer Widgets`) and give the copy another file name (for example `printer_ad5x.py`).
-2. Restart the program (or click **Vernieuwen** in the widget list). The copy appears as a separate widget, named after its file.
-3. Activate it in Settings and give it its own system (name + IP address).
+2. Restart the program (or click **Refresh** on the Widgets page). The copy appears as a separate widget, named after its file.
+3. Activate it in Settings and give it its own device (name + IP address).
 
 Every copy automatically gets its **own, independent** configuration file (see below), so copies do not affect each other.
 

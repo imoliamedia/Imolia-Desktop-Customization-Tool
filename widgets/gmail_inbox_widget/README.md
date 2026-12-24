@@ -25,7 +25,7 @@ Gmail does not accept your normal password in other programs, so every account n
 
 1. Turn on 2-Step Verification for the Google account (if it is not on already).
 2. Go to <https://myaccount.google.com/apppasswords> and create an app password (name it for example "Imolia widget"). Google shows 16 characters; spaces do not matter.
-3. Right-click the tray icon of the Imolia Desktop Customizer, choose **Settings**, tick **Gmail Inbox Widget** and click **Opslaan**. Open **Settings** again and click the settings button on the widget's row (or click the ⚙ in the widget's header). Click **Toevoegen…** (Add), enter the address, a display name and the app password, and press **Testen** (Test) to check it. Use **Bewerken…** (Edit) later to change the name or the app password (leave the password empty to keep it).
+3. Right-click the tray icon of the Imolia Desktop Customizer, choose **Settings…** and switch the widget on. Click the gear button of the widget (or click the ⚙ in the widget's header). Click **Add…**, enter the address, a display name and the app password, and press **Test** to check it. Use **Edit…** later to change the name or the app password (leave the password empty to keep it).
 
 Repeat for each address. App passwords are not available for accounts with Advanced Protection, or when a Google Workspace admin has disabled them.
 
@@ -35,7 +35,7 @@ Repeat for each address. App passwords are not available for accounts with Advan
 
 Click a message in the list and the list is replaced by the mail: sender, date, subject and the text, with a scrollbar. Buttons at the top: **←** back to the list, **🗑** move to the trash, **↗** open this conversation in Gmail (browser), **✓** mark as read (only shown when the mail is not read yet) and **Aa** to switch between the formatted and the text-only version (only when the mail has both).
 
-- The mail is fetched without marking it as read; the widget then marks it as read (like Gmail does when you open a mail), so it leaves the unread list. It stays in your inbox and is still readable online. Turn off *"Mail als gelezen markeren zodra ik hem open"* in the settings if you would rather decide yourself with **✓**.
+- The mail is fetched without marking it as read; the widget then marks it as read (like Gmail does when you open a mail), so it leaves the unread list. It stays in your inbox and is still readable online. Turn off *"Mark a mail as read as soon as I open it"* in the settings if you would rather decide yourself with **✓**.
 - Mails with formatting (newsletters, ads) are shown in a simplified way. **Images are never loaded**, which also blocks tracking pixels; scripts, frames and forms are removed. Use **↗** to see a mail exactly as intended.
 - Hover a link to see where it really goes; clicking it opens your default browser (only `http`, `https` and `mailto` links work).
 - Attachments are listed by name but not downloaded; use **↗** for those.
@@ -44,7 +44,7 @@ Click a message in the list and the list is replaced by the mail: sender, date, 
 
 ## Settings
 
-- **Gmail-accounts**: address, display name, app password
+- **Gmail accounts**: address, display name, app password
 - Check every ... minutes (1-120)
 - Number of unread messages shown per account (1-20)
 - Mark mail as read when I open it (on by default)
@@ -63,7 +63,7 @@ The settings are stored in `gmail_inbox_widget_config.json` next to the widget f
 
 ## Troubleshooting
 
-- *"Inloggen mislukt"*: the app password is wrong or was revoked. Create a new one and use **Bewerken…**.
-- *"Geen verbinding met Gmail"*: no internet, or a firewall blocks `imap.gmail.com` on port 993.
-- *"Wachtwoord kan niet worden gelezen"*: passwords are encrypted per Windows user and PC; enter the app password again.
+- *"Signing in failed"*: the app password is wrong or was revoked. Create a new one and use **Edit…**.
+- *"No connection to Gmail"*: no internet, or a firewall blocks `imap.gmail.com` on port 993.
+- *"The password cannot be read"*: passwords are encrypted per Windows user and PC; enter the app password again.
 - Look for details in `%APPDATA%\Imolia Desktop Customizer\logs\app.log`, and see the [Troubleshooting guide](../../docs/TROUBLESHOOTING.md).

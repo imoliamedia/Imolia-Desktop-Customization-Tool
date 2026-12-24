@@ -6,13 +6,16 @@ A powerful, open-source desktop customization tool for Windows, developed by Imo
 
 ![A desktop with several Imolia widgets](docs/images/desktop-overview.png)
 
+![The settings window](docs/images/settings-window.png)
+
 *(The repository is called `Imolia-Desktop-Customization-Tool`; the program itself is called **Imolia Desktop Customizer**.)*
 
 ## Features
 
 - A transparent overlay across all your monitors that holds your widgets; clicks outside the widgets go straight to your desktop
-- A widget system: drag, resize, configure, activate or deactivate widgets from one settings window
-- Eleven widgets included (see below), and an easy way to write your own
+- One clear settings window: switch widgets on and off, and change how they look, with a light and a dark look that follows Windows
+- **English and Dutch**: the program and its widgets follow the language of Windows, or the one you choose
+- Nine widgets included (see below), and an easy way to write your own; widgets written for older versions (PyQt5) keep working
 - System tray icon: left-click shows/hides everything, right-click opens the menu
 - Widget dependencies are installed from the settings window with one click
 
@@ -20,7 +23,7 @@ A powerful, open-source desktop customization tool for Windows, developed by Imo
 
 - Windows (developed and tested on Windows 11; Windows 10 should work too)
 - To run the downloaded program: nothing else
-- To run from source: Python 3.9 or newer (tested on 3.9 and 3.12)
+- To run from source: Python 3.10 or newer (tested on 3.10 and 3.12)
 
 ## Installation
 
@@ -35,23 +38,21 @@ pip install -r requirements.txt
 python main.py
 ```
 
-Then right-click the tray icon, choose **Settings**, tick the widgets you want and click **Opslaan**. The [User Guide](docs/USER_GUIDE.md) explains everything step by step.
+Then right-click the tray icon, choose **Settings** and switch on the widgets you want. The [User Guide](docs/USER_GUIDE.md) explains everything step by step.
 
 ## Bundled widgets
 
 | Widget | File | What it does |
 |---|---|---|
 | [Clock](widgets/clock_widget/README.md) | `clock_widget.py` | The time, with your choice of format, font and color |
-| [Calculator](widgets/calculator/README.md) | `calculator.py` | A small calculator |
-| [Modern To-Do](widgets/modern_todo_widget/README.md) | `modern_todo_widget.py` | A task list that is saved between sessions |
-| [Pomodoro Timer](widgets/Pomodoro%20Productivity%20Timer%20Widget/README.md) | `Pomodoro Productivity Timer.py` | A work/break timer |
+| [Calculator](widgets/calculator/README.md) | `calculator.py` | A small calculator; also works with your keyboard |
+| [To-do list](widgets/modern_todo_widget/README.md) | `modern_todo_widget.py` | A task list that is saved between sessions |
+| [Pomodoro Timer](widgets/Pomodoro%20Productivity%20Timer%20Widget/README.md) | `Pomodoro Productivity Timer.py` | A work/break timer with pause, long breaks and a sound |
 | [Quick Notes](widgets/Quick%20Notes%20Widget/README.md) | `Quick Notes.py` | A sticky note that saves itself |
-| [System Monitor](widgets/system_monitor_widget/README.md) | `system_monitor_widget.py` | CPU, memory, disk and network as simple text |
 | [System Overview](widgets/system_overview_widget/README.md) | `system_overview_widget.py` | Task Manager-style live graphs for CPU, memory, GPU, GPU memory, network and disk, all at once |
 | [Google Calendar](widgets/google_calendar_widget/README.md) | `google_calendar_widget.py` | A calendar and your upcoming events from one or more Google Calendars |
 | [Gmail Inbox](widgets/gmail_inbox_widget/README.md) | `gmail_inbox_widget.py` | Unread mail of several Gmail accounts at once; read, trash and mark mail in the widget |
-| [LLM Chat](widgets/LLM%20Chat/README.md) | `LLMChat.py` | Ask OpenAI models questions (needs your own API key) |
-| [ESP32 Web Dashboard](widgets/ESP32%20Web%20Dashboard%20Widget/README.md) | `esp32_web_dashboard.py` | The web page of a device on your network (an ESP32 project, a 3D printer's Mainsail/Fluidd page, ...) as a desktop widget |
+| [Web dashboard](widgets/ESP32%20Web%20Dashboard%20Widget/README.md) | `esp32_web_dashboard.py` | The web page of a device on your network (an ESP32 project, a 3D printer's Mainsail/Fluidd page, ...) as a desktop widget |
 
 More about the widgets folder, adding your own and contributing one: [widgets/README.md](widgets/README.md).
 

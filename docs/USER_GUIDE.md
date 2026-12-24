@@ -2,7 +2,7 @@
 
 Imolia Desktop Customizer puts small, always-visible widgets (a clock, system graphs, your inbox, ...) on your Windows desktop.
 
-> The program's interface is partly Dutch (for example **Opslaan** = Save, **Annuleren** = Cancel). Both names are given where it matters.
+> The program speaks **English and Dutch**. This guide uses the English names. You choose the language under **Settings > General**.
 
 ## Table of contents
 1. [Requirements and installation](#1-requirements-and-installation)
@@ -22,7 +22,7 @@ Something not working? See [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 ## 1. Requirements and installation
 
 - Windows (developed and tested on Windows 11; Windows 10 should work too).
-- Running the downloaded program (`.exe`) needs nothing else. Running from source needs Python 3.9 or newer (the program is tested on 3.9 and 3.12).
+- Running the downloaded program (`.exe`) needs nothing else. Running from source needs Python 3.10 or newer (the program is tested on 3.10 and 3.12).
 
 **Option A - download a release:**
 
@@ -43,8 +43,7 @@ python main.py
 
 1. Start the program. It runs in the background and shows an icon in the system tray (it may be hidden behind the `^` arrow next to the clock).
 2. **Right-click** the icon and choose **Settings**.
-3. Tick the widgets you want. A widget whose box is greyed out still needs its dependencies - click **Installeer** next to it (needs an internet connection the first time).
-4. Click **Opslaan** (Save). The widgets appear on your desktop immediately; no restart is needed.
+3. Switch on the widgets you want. They appear on your desktop immediately; there is nothing to save. A widget that shows an **Install** button first needs extra packages (this needs an internet connection).
 
 Every time the program starts, it checks the widgets that come with it in your widgets folder, `Documents\Imolia Desktop Customizer Widgets`: new ones are added and unchanged ones are updated. A widget file you edited yourself is never overwritten, and a widget you deleted stays deleted (see [Updating](#9-updating)).
 
@@ -53,7 +52,7 @@ Every time the program starts, it checks the widgets that come with it in your w
 | Action | What happens |
 |---|---|
 | **Left-click** | Shows or hides the overlay (all your widgets at once). |
-| **Right-click** | Opens the menu: **Toggle Overlay**, **Settings**, **Exit**. |
+| **Right-click** | Opens the menu: **Settings…**, **Show or hide widgets**, **Exit**. |
 
 To quit the program completely, use **Exit**. Closing windows or hiding the overlay does not stop it.
 
@@ -67,20 +66,23 @@ The overlay is a transparent layer that covers your whole desktop; your widgets 
 
 ## 5. The settings window
 
-Open it with right-click on the tray icon, then **Settings**. It is a single window (there are no tabs):
+![The settings window](images/settings-window.png)
 
-- At the top: the program name and a link, **Download widgets van GitHub**, that opens the widgets folder of the project on GitHub.
-- **Open Widgets Map** opens your widgets folder (`Documents\Imolia Desktop Customizer Widgets`) in Explorer.
-- **Widgets Beheren** opens the widget manager: a list of all widgets with their dependency status, and an **Installeren** button to install the dependencies of the selected widget.
-- **Vernieuwen** rescans the widgets folder (use it after you added or changed a widget file).
-- The list shows one row per widget: a checkbox, its name, a status or an **Installeer** button when dependencies are missing, and a settings button (tooltip *Widget instellingen*).
-- **Opslaan** applies your choices and closes the window; **Annuleren** closes it without changes.
+Open it with a right-click on the tray icon, then **Settings…**. It follows the light or dark mode of Windows. On the left you choose a page:
+
+- **Widgets** - every widget in your widgets folder, with a short description. The switch turns it on or off **immediately**. The gear button of an active widget opens its own settings. **Refresh** looks for new widgets in the folder, **Open folder** opens it in Explorer.
+- **General**
+  - **Language** - English, Dutch, or the language of Windows. The change is visible at once.
+  - **Widgets folder** - opens the folder in Explorer.
+  - **Bundled widgets** - **Restore** brings back widgets of the program that you deleted.
+  - **Log files** - opens the folder with the log, useful when something does not work.
+- **About** - the version, and links to new versions, more widgets and the place to report a problem.
 
 ## 6. Managing widgets
 
 ### Activating and deactivating
 
-Tick or untick the checkbox and click **Opslaan**.
+Use the switch on the **Widgets** page.
 
 ### Using widgets
 
@@ -91,29 +93,28 @@ Tick or untick the checkbox and click **Opslaan**.
 
 ### Configuring a widget
 
-1. Make sure the widget is ticked **and saved** (the settings button only works for active widgets).
-2. Open **Settings** again and click the settings button on the widget's row.
-3. Change what you want and use the dialog's own Save button.
+1. Click the gear button of the widget (it is there when the widget is switched on).
+2. Change what you want and click **Save**. With **Cancel** nothing changes.
 
 ### Adding your own widgets
 
-1. Click **Open Widgets Map**.
+1. Click **Open folder**.
 2. Put the widget's single `.py` file **directly in that folder** (not in a subfolder - subfolders are not scanned).
-3. Click **Vernieuwen**. The widget appears in the list.
+3. Click **Refresh**. The widget appears in the list.
 
 A widget file is recognised by the line `Widget = <ClassName>`. To write one, see the [Widget Development Guide](WIDGET_DEVELOPMENT.md).
 
-You can run the same widget several times by copying its file under another name; each copy gets its own configuration (the ESP32 widget README explains this).
+You can run the same widget several times by copying its file under another name; each copy gets its own configuration (the [web dashboard README](../widgets/ESP32%20Web%20Dashboard%20Widget/README.md) explains this). The list shows the file name between brackets, so you can tell the copies apart.
 
 ### Removing a widget
 
-Untick it and save, then delete its `.py` file from the widgets folder. Its settings are kept in `<filename>_config.json` next to it; delete that file too if you want to start fresh. To get deleted widgets of the program back, click **Standaardwidgets terugzetten** in the settings window.
+Switch it off, then delete its `.py` file from the widgets folder. Its settings are kept in `<filename>_config.json` next to it; delete that file too if you want to start fresh. To get deleted widgets of the program back, use **Restore** on the **General** page.
 
 ## 7. Where your data is stored
 
 | What | Where |
 |---|---|
-| Which widgets are active | `%APPDATA%\Imolia Desktop Customizer\settings.json` |
+| Which widgets are active, and the language | `%APPDATA%\Imolia Desktop Customizer\settings.json` |
 | Log file | `%APPDATA%\Imolia Desktop Customizer\logs\app.log` (the log rotates: `app.log` plus up to three older files of 2 MB each) |
 | Installed widget dependencies | `%APPDATA%\Imolia Desktop Customizer\packages` (plus `pip_cache` and `packages_status.json` next to it) |
 | The widgets themselves | `Documents\Imolia Desktop Customizer Widgets` |
@@ -129,7 +130,11 @@ Starting automatically with Windows is not built in (it was removed in version 1
 
 1. Close the program with **Exit** in the tray menu.
 2. Replace the program folder with the new one (your widgets, settings and logs are stored elsewhere and are kept).
-3. Start the program. The widgets that come with it are updated automatically and keep their settings. **A widget file you edited yourself is left alone**: to get the new version of it, move your file out of the widgets folder and click **Standaardwidgets terugzetten** in the settings window. When you update from 1.2.0 or older, bundled widgets you had deleted come back once; delete them again and they stay away.
+3. Start the program. The widgets that come with it are updated automatically and keep their settings. **A widget file you edited yourself is left alone**: to get the new version of it, move your file out of the widgets folder and use **Settings > General > Bundled widgets > Restore**. 
+
+**From 1.x to 2.0:** the widgets *System Monitor* and *LLM Chat* no longer come with the program. If you have them, they stay in your widgets folder and keep working (LLM Chat needs the package `openai`, which you can install with the **Install** button). Delete their files if you do not use them. Widgets you wrote yourself for PyQt5 keep working too.
+
+When you update from 1.2.0 or older, bundled widgets you had deleted come back once; delete them again and they stay away.
 
 ## 10. Privacy and security
 
@@ -141,11 +146,10 @@ The program itself does not collect or send any data. Its only internet use is i
 |---|---|
 | Gmail Inbox | `imap.gmail.com` (your mail, read directly; nothing goes anywhere else) |
 | Google Calendar | the iCal URLs you enter |
-| LLM Chat | OpenAI: every message you type is sent to OpenAI |
 | ESP32 Web Dashboard | the devices on your own network that you add |
 | System Overview | nothing (it only reads your own PC, using `nvidia-smi` for the GPU) |
 
-**Secrets:** the Gmail app passwords and the OpenAI key are stored **encrypted with Windows DPAPI**, which ties them to your Windows user on this PC (a copied config file does not work elsewhere). Other settings, **including the secret iCal addresses of your calendars**, are stored as plain text in the `_config.json` files. Treat those addresses like passwords and do not share your widgets folder.
+**Secrets:** the Gmail app passwords are stored **encrypted with Windows DPAPI**, which ties them to your Windows user on this PC (a copied config file does not work elsewhere). Other settings, **including the secret iCal addresses of your calendars**, are stored as plain text in the `_config.json` files. Treat those addresses like passwords and do not share your widgets folder.
 
 ## 11. Frequently asked questions
 

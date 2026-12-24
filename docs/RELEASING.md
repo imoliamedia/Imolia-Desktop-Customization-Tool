@@ -4,9 +4,9 @@ How to build, check and publish a version of Imolia Desktop Customizer. Read [AR
 
 ## 1. Before you build
 
-- Everything you want in the release is on `main`, and the [CI](../.github/workflows/ci.yml) is green on Python 3.9 and 3.12.
+- Everything you want in the release is on `main`, and the [CI](../.github/workflows/ci.yml) is green on Python 3.10 and 3.12.
 - Update the [CHANGELOG](../CHANGELOG.md): rename `## [Unreleased]` to the new version with today's date, and start a new empty `## [Unreleased]` above it. Update the compare links at the bottom of the file.
-- Set the same version in `setup.py`, and in the heading of `release/README.md`.
+- Set the same version in `src/config.py` (shown in the program), in `setup.py`, and in the heading of `release/README.md`.
 - Write the release notes in `docs/releases/v<version>.md` (copy the previous one as a starting point): they become the description of the GitHub release.
 - Does a widget need a module that PyInstaller cannot see (a standard-library module only the widget imports, or a package that has compiled parts)? It must be in `hiddenimports` in `Imolia Desktop Customizer.spec`, otherwise it is missing in the `.exe`.
 
@@ -44,12 +44,12 @@ pyinstaller --noconfirm "Imolia Desktop Customizer.spec" --distpath C:\temp\buil
 
 ## 4. Publish
 
-1. Copy `release/README.md` and `LICENSE` into the folder `dist\Imolia Desktop Customizer\` (as `README.md` and `LICENSE`), then put the **entire folder** - not only the `.exe` - into a `.zip`, for example `Imolia Desktop Customizer 1.2.0.zip`. Optionally note the checksum with `Get-FileHash "Imolia Desktop Customizer 1.2.0.zip"` in the release description.
+1. Copy `release/README.md` and `LICENSE` into the folder `dist\Imolia Desktop Customizer\` (as `README.md` and `LICENSE`), then put the **entire folder** - not only the `.exe` - into a `.zip`, for example `Imolia Desktop Customizer 2.0.0.zip`. Optionally note the checksum with `Get-FileHash "Imolia Desktop Customizer 2.0.0.zip"` in the release description.
 2. Tag the commit and push the tag - the changelog's compare links need the tags to exist on GitHub:
 
    ```
-   git tag v1.2.0
-   git push origin v1.2.0
+   git tag v2.0.0
+   git push origin v2.0.0
    ```
 
 3. On GitHub, create a release from that tag, attach the `.zip`, and paste `docs/releases/v<version>.md` as the description.
