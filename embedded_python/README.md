@@ -1,6 +1,6 @@
 # embedded_python
 
-A portable copy of Python for Windows (version **3.13.2**, the "embeddable package" from python.org) that is shipped with the program.
+A portable copy of Python for Windows (version **3.13.17**, the "embeddable package" from python.org) that is shipped with the program.
 
 ## What it is for
 
@@ -18,6 +18,7 @@ The folder is bundled into the build as plain files by the `datas` entry of `Imo
 ## Updating it
 
 1. Download the **Windows embeddable package (64-bit)** of the Python version you want from <https://www.python.org/downloads/windows/>.
+   Not every version has one: security-only releases are published as source code.
 2. Replace the files in this folder with its contents, keeping `get-pip.py`.
 3. In the `python3XX._pth` file, make sure the line `import site` is not commented out.
 4. Make sure the `*.pyd` files are added to git (`git status` shows them as new files).
