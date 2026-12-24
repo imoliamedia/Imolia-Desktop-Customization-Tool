@@ -6,7 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [2.0.0] - Unreleased
+## [2.0.0] - 2026-12-24
 ### Added
 - **English and Dutch.** The program and all bundled widgets follow the language
   of Windows, or the language you choose under Settings > General.
