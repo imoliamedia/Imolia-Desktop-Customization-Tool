@@ -103,7 +103,7 @@ Use the switch on the **Widgets** page.
 1. Click the gear button of the widget (it is there when the widget is switched on).
 2. Change what you want and click **Save**. With **Cancel** nothing changes.
 
-All bundled widgets share one look. For each widget you can choose the **text color** and the **background opacity** (lower lets more of your desktop show through).
+All bundled widgets share one look. For each widget you can choose the **text color** and the **background opacity** (lower lets more of your desktop show through). The clock is the exception: it is always transparent and shows only the digits.
 
 ### Adding your own widgets
 
@@ -145,7 +145,7 @@ The installer can make the program start with Windows. If you use the zip, do it
 
 **From 1.x to 2.0:** the widgets *System Monitor* and *LLM Chat* no longer come with the program. If you have them, they stay in your widgets folder and keep working (LLM Chat needs the package `openai`, which you can install with the **Install** button). Delete their files if you do not use them. Widgets you wrote yourself for PyQt5 keep working too.
 
-The bundled widgets have one shared look in 2.0. Colors you had chosen for the calculator, to-do list, Pomodoro timer, notes and calendar are no longer used; your notes, tasks and calendars (with the color of each calendar) are kept. The clock keeps its color and font, and gets a background that you can switch off by setting its opacity to *none*. A copy you made of a widget under another name keeps its old look; to renew it, copy the new file over it.
+The bundled widgets have one shared look in 2.0. Colors you had chosen for the calculator, to-do list, Pomodoro timer, notes and calendar are no longer used; your notes, tasks and calendars (with the color of each calendar) are kept. The clock keeps its color and font, and stays transparent. A copy you made of a widget under another name keeps its old look; to renew it, copy the new file over it.
 
 When you update from 1.2.0 or older, bundled widgets you had deleted come back once; delete them again and they stay away.
 

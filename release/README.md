@@ -1,4 +1,4 @@
-# Imolia Desktop Customizer 2.0.0
+# Imolia Desktop Customizer 2.0.1
 
 Small, always-visible widgets on your Windows desktop: a clock, system graphs, your inbox, a to-do list, and more. You can also write your own. Open source (GPL v3) by Imolia Media.
 

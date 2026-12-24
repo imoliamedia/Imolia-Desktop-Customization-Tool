@@ -9,7 +9,7 @@ The Clock Widget displays the current time on your desktop.
 - Shows the current time, updated every second
 - Three time formats: `hh:mm`, `hh:mm:ss` (the default) and `hh:mm:ss ap` (12-hour clock with AM/PM)
 - Adjustable text color, font family and font style (Normal, Bold, Italic, Bold Italic)
-- Adjustable background opacity; choose *none* (0) to see only the digits on your desktop
+- Always transparent: you see only the digits on your desktop
 - Resizable: the text is 70% of the widget's height, so a taller widget shows a bigger clock
 
 ## Configuration
@@ -21,7 +21,6 @@ The Clock Widget displays the current time on your desktop.
    - Text color
    - Font family
    - Font style
-   - Background opacity
 
 The widget's settings are stored in `clock_widget_config.json` next to the widget file in your widgets folder.
 

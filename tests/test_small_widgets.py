@@ -11,8 +11,8 @@ from unittest import mock
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 from PyQt6.QtCore import QEvent, Qt
-from PyQt6.QtGui import QKeyEvent
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtGui import QImage, QKeyEvent
+from PyQt6.QtWidgets import QApplication, QWidget
 
 _app = QApplication.instance() or QApplication([])
 WIDGETS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'widgets')
@@ -204,6 +204,16 @@ class TestClock(WidgetCase):
         self.assertEqual(dialog.get_config()['font_style'], 'Bold Italic')
         dialog.deleteLater()
 
+    def test_the_background_is_always_transparent(self):
+        for config in ({}, {'bg_opacity': 100}):  # 2.0.0 bewaarde soms een dekking
+            self.widget.updateConfig(config)
+            image = QImage(self.widget.size(), QImage.Format.Format_ARGB32)
+            image.fill(0)
+            self.widget.render(image, flags=QWidget.RenderFlag.DrawChildren)
+            middle = image.height() // 2
+            for x, y in ((2, middle), (image.width() // 2, 1), (image.width() - 3, middle)):
+                self.assertEqual(image.pixelColor(x, y).alpha(), 0, (config, x, y))
+
 
 class TestWebDashboard(WidgetCase):
     path = 'ESP32 Web Dashboard Widget/esp32_web_dashboard.py'
@@ -241,6 +251,8 @@ class TestWebDashboard(WidgetCase):
 class TestSharedLook(unittest.TestCase):
     def test_every_bundled_widget_draws_the_shared_panel(self):
         for path in glob.glob(os.path.join(WIDGETS, '*', '*.py')):
+            if os.path.basename(path) == 'clock_widget.py':
+                continue  # altijd doorzichtig
             with self.subTest(os.path.basename(path)), open(path, encoding='utf-8') as f:
                 source = f.read()
                 self.assertTrue('(PanelWidget)' in source or 'draw_panel(' in source)
