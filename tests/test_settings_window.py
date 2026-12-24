@@ -57,6 +57,12 @@ class TestSettingsWindow(unittest.TestCase):
         i18n.set_language('en')
         self.window.build(0)
 
+    def test_about_page_names_the_maker_with_the_website(self):
+        self.window.build(2)
+        texts = ' '.join(label.text() for label in self.window.pages.widget(2).findChildren(QLabel))
+        self.assertIn('Made by Imolia Media', texts)
+        self.assertIn('https://www.imoliamedia.be', texts)
+
     def test_lists_widgets_with_name_and_description(self):
         self.assertEqual({n: c.title.text() for n, c in self.window.cards.items()},
                          {'one': 'Test one', 'my_own_ABC': 'My Own ABC'})

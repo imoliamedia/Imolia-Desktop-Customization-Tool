@@ -24,7 +24,7 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QMessageBox,
                              QProgressBar, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
-from src.config import APP_NAME, APP_VERSION, GITHUB_URL, app_data_dir
+from src.config import APP_NAME, APP_VERSION, GITHUB_URL, PUBLISHER, WEBSITE_URL, app_data_dir
 from src.gui.theme import IconTile, Switch, app_icon, link, px, style_window
 from src.utils.i18n import AUTO, LANGUAGES, set_language, tr
 from src.utils.widget_seeder import default_state_path, seed_default_widgets
@@ -377,6 +377,8 @@ class SettingsWindow(QDialog):
         page, _, content, _ = self._page(
             tr('About'), tr('{app} puts movable widgets on your Windows desktop.', app=APP_NAME))
         for symbol, title, text, url, label in (
+                ('🌐', tr('Made by {name}', name=PUBLISHER), tr('Websites and custom web apps, from Belgium.'),
+                 WEBSITE_URL, WEBSITE_URL.removeprefix('https://')),
                 ('💾', tr('Version {version}', version=APP_VERSION), tr('Free and open source.'),
                  f'{GITHUB_URL}/releases', tr('Check for new versions')),
                 ('🧩', tr('More widgets'), tr('Download widgets or learn how to make your own.'),

@@ -76,7 +76,7 @@ Open it with a right-click on the tray icon, then **Settings…**. It follows th
   - **Widgets folder** - opens the folder in Explorer.
   - **Bundled widgets** - **Restore** brings back widgets of the program that you deleted.
   - **Log files** - opens the folder with the log, useful when something does not work.
-- **About** - the version, and links to new versions, more widgets and the place to report a problem.
+- **About** - who makes the program, the version, and links to new versions, more widgets and the place to report a problem.
 
 ## 6. Managing widgets
 
