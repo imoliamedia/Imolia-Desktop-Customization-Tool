@@ -67,6 +67,12 @@ os.environ.setdefault(
     '--disable-gpu --disable-gpu-compositing --disable-software-rasterizer'
 )
 
+# Laat Qt de webweergave ook zelf in software tekenen. Standaard schakelt
+# QWebEngineView het HELE overlayvenster over op OpenGL; elke hertekening van
+# een andere widget (klok, System Overview, ...) ging dan langs de videodriver,
+# en daar lekte bij elke keer wat geheugen: ruim 400 MB per uur.
+os.environ.setdefault('QT_QUICK_BACKEND', 'software')
+
 # Zorgen dat QT plugins correct worden gevonden in frozen executable
 if getattr(sys, 'frozen', False):
     os.environ['QT_QPA_PLATFORM_PLUGIN_PATH'] = os.path.join(sys._MEIPASS, 'platforms')
@@ -94,7 +100,7 @@ if getattr(sys, 'frozen', False):
 import traceback
 from PyQt5.QtWidgets import QApplication, QMessageBox
 from PyQt5.QtGui import QIcon
-from PyQt5.QtCore import Qt
+from PyQt5.QtCore import QLockFile, Qt
 from src.core.overlay import Overlay
 from src.config import APP_NAME
 from src.core.tray_icon import SystemTrayIcon
@@ -182,6 +188,26 @@ def _handle_uncaught_exception(exc_type, exc_value, exc_traceback):
     )
 
 
+def acquire_instance_lock(path=None):
+    """Zorg dat het programma maar één keer tegelijk draait.
+
+    Twee exemplaren tonen alles dubbel en overschrijven elkaars instellingen.
+    Geeft (lock, mag_starten) terug; bewaar de lock zolang het programma draait.
+    Blijft er na een crash een lockbestand achter, dan herkent QLockFile dat.
+    """
+    if path is None:
+        folder = os.path.join(os.getenv('APPDATA') or os.path.expanduser('~'), APP_NAME)
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, 'app.lock')
+    lock = QLockFile(path)
+    lock.setStaleLockTime(0)  # nooit verouderd zolang het andere proces nog leeft
+    if lock.tryLock(100):
+        return lock, True
+    # Alleen weigeren als er echt een ander exemplaar draait, niet als het
+    # lockbestand om een andere reden (bv. rechten) niet gemaakt kan worden.
+    return lock, lock.error() != QLockFile.LockFailedError
+
+
 def main():
     global _logger
 
@@ -196,6 +222,16 @@ def main():
     # Setup logger
     logger = setup_logger()
     _logger = logger
+
+    instance_lock, may_start = acquire_instance_lock()  # variabele bewaren: anders vervalt de lock
+    if not may_start:
+        logger.warning("Er draait al een exemplaar; dit exemplaar stopt")
+        QMessageBox.information(
+            None, APP_NAME,
+            f"{APP_NAME} draait al.\n\nJe vindt het icoon in het systeemvak, naast de klok "
+            "(mogelijk achter het pijltje ^).")
+        sys.exit(0)
+
     logger.info("Applicatie wordt gestart")
     logger.info(f"Python versie: {sys.version}")
     logger.info(f"Systeem: {sys.platform}")

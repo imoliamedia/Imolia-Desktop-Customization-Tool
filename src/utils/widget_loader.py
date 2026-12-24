@@ -435,6 +435,10 @@ class WidgetManager(QObject):
                 widget = self.active_widgets[widget_name]
                 if hasattr(widget, 'close') and callable(getattr(widget, 'close')):
                     widget.close()
+                # close() verbergt een widget alleen: hij blijft een kind van de
+                # overlay en zijn timers lopen door. Daarom ook echt opruimen.
+                if isinstance(widget, QObject):
+                    widget.deleteLater()
                 del self.active_widgets[widget_name]
                 logger.info(f"Widget {widget_name} deactivated")
             except Exception as e:
