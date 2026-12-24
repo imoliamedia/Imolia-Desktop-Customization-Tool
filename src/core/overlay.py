@@ -21,7 +21,7 @@ from PyQt5.QtGui import QRegion
 from pathlib import Path
 from src.config import APP_NAME, WIDGETS_FOLDER_NAME
 from src.utils.widget_loader import WidgetManager
-from src.utils.widget_seeder import seed_default_widgets
+from src.utils.widget_seeder import default_state_path, seed_default_widgets
 
 logger = logging.getLogger('DesktopCustomizer.Overlay')
 
@@ -40,11 +40,11 @@ class Overlay(QWidget):
         # daadwerkelijk in de widgetmap van de gebruiker staan. Zonder dit
         # blijft die map op een verse installatie leeg en verschijnt er
         # nooit een widget, ook niet als hij in de instellingen actief is.
-        # Bestaande (mogelijk aangepaste) widget-bestanden worden nooit
-        # overschreven.
-        seeded = seed_default_widgets(str(default_widget_dir))
+        # Ongewijzigde widgets van een vorige versie worden bijgewerkt; zelf
+        # aangepaste bestanden nooit, en verwijderde widgets blijven weg.
+        seeded = seed_default_widgets(str(default_widget_dir), default_state_path())
         if seeded:
-            logger.info(f"Standaard-widgets toegevoegd aan widgetmap: {seeded}")
+            logger.info(f"Standaard-widgets toegevoegd of bijgewerkt: {seeded}")
 
         widget_dir = str(default_widget_dir)
         self.widget_manager = WidgetManager(widget_dir)

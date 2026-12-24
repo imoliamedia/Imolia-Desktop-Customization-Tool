@@ -25,6 +25,7 @@ from pathlib import Path
 from src.config import APP_NAME, WIDGETS_FOLDER_NAME
 from src.gui.widget_installation_dialog import WidgetInstallationDialog
 from src.gui.widget_manager_dialog import WidgetManagerDialog
+from src.utils.widget_seeder import default_state_path, seed_default_widgets
 
 class SettingsWindow(QDialog):
     def __init__(self, settings, overlay):
@@ -156,6 +157,11 @@ class SettingsWindow(QDialog):
         self.populate_widget_list()
         layout.addWidget(self.widget_list)
 
+        self.restore_button = QPushButton("Standaardwidgets terugzetten")
+        self.restore_button.setToolTip("Zet meegeleverde widgets die je hebt verwijderd terug in de widgetmap")
+        self.restore_button.clicked.connect(self.restore_default_widgets)
+        layout.addWidget(self.restore_button)
+
         tab.setLayout(layout)
         return tab
 
@@ -240,6 +246,15 @@ class SettingsWindow(QDialog):
         # Update the list
         self.populate_widget_list()
         
+    def restore_default_widgets(self):
+        """Zet meegeleverde widgets terug die de gebruiker eerder heeft verwijderd."""
+        restored = seed_default_widgets(self.overlay.widget_manager.widget_dir, default_state_path(),
+                                        restore_missing=True)
+        self.refresh_widgets()
+        QMessageBox.information(
+            self, "Standaardwidgets",
+            f"Teruggezet: {', '.join(restored)}" if restored else "Alle standaardwidgets staan er al.")
+
     def open_widget_manager(self):
         """Open the widget manager dialog."""
         if not self.widget_manager_dialog:
