@@ -14,7 +14,7 @@ Small, always-visible widgets on your Windows desktop: a clock, system graphs, y
 
 - **Eleven widgets are included:** Clock, Calculator, Modern To-Do, Pomodoro Timer, Quick Notes, System Monitor, System Overview, Google Calendar, Gmail Inbox, LLM Chat and ESP32 Web Dashboard.
 - **Your data stays on your PC**, outside this folder: widgets and their settings in `Documents\Imolia Desktop Customizer Widgets`, the log and installed packages in `%APPDATA%\Imolia Desktop Customizer`. The program itself sends nothing anywhere; widgets only contact the services you set up (Gmail, your calendar, OpenAI, devices on your network).
-- **Updating from an older version:** replace this folder with the new one. Your widgets and settings are kept, but **existing widget files are never overwritten**. To get the improved widgets, copy the `.py` files from the `_internal\widgets` folder of this download over the ones in `Documents\Imolia Desktop Customizer Widgets` (new widgets are copied automatically). Details: the User Guide, section "Updating".
+- **Updating from an older version:** quit the program and replace this folder with the new one. Your settings are kept and the included widgets are updated automatically; only a widget file you edited yourself is left alone. Details: the User Guide, section "Updating".
 - **Uninstalling:** quit the program and delete this folder. To remove your data as well, delete `Documents\Imolia Desktop Customizer Widgets` and `%APPDATA%\Imolia Desktop Customizer`.
 - **Starting with Windows:** press `Win + R`, type `shell:startup`, and put a shortcut to the `.exe` in the folder that opens.
 

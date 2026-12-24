@@ -383,7 +383,7 @@ MyCustomWidget
 
 Dependencies:
 PyQt5==5.15.6
-requests==2.28.1
+requests>=2.28.1
 """
 ```
 
@@ -395,19 +395,18 @@ and doesn't strictly need to be listed, but doing so anyway is the
 convention every bundled widget follows.
 
 A few things worth knowing about how this works in practice:
-- If the exact package (and version) is already importable in the running
+- If the package is already importable in the running
   process - true for anything the app was built with, like `psutil` or
-  `requests` - it's used as-is; nothing gets reinstalled.
+  `requests` - it's used as-is; nothing gets reinstalled. `==2.28.1` also accepts a
+  newer 2.x version.
 - Otherwise, dependencies are installed into the app's own managed
   packages folder (`%APPDATA%\Imolia Desktop Customizer\packages`) via
   pip, using an embedded Python interpreter when running as a packaged
   `.exe`. This requires internet access and can take a moment the first
   time a genuinely new dependency is needed.
-- **Packages with compiled parts (C extensions) can't be installed this way
-  in the packaged `.exe`.** The embedded Python used for installing is a
-  different version (3.13) than the one the `.exe` runs on (3.12), so a
-  compiled package it installs can't be imported. Pure-Python packages are
-  fine. For anything compiled (like `psutil`), add it to `hiddenimports` in
+- **A package needs a ready-made wheel on PyPI** to be installable in the
+  packaged `.exe`; packages that must be compiled during installation can't
+  be installed. If your widget needs one, add it to `hiddenimports` in
   `Imolia Desktop Customizer.spec` so it's bundled when the app is built.
   The same goes for standard-library modules that only a widget uses, such as
   `imaplib` and `winsound` (used by the Gmail Inbox widget): PyInstaller only

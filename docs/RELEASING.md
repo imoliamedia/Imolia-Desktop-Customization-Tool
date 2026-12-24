@@ -56,5 +56,5 @@ pyinstaller --noconfirm "Imolia Desktop Customizer.spec" --distpath C:\temp\buil
 
 ## 5. After the release
 
-- Users who run the `.exe` keep their widgets and settings; see [Updating](USER_GUIDE.md#9-updating) for how they get improved widgets (the program never overwrites a widget file that already exists in the user's widgets folder).
+- Users who run the `.exe` keep their widgets and settings. Bundled widgets are updated at the next start, except files the user edited; see [Updating](USER_GUIDE.md#9-updating).
 - Keep the previous build folder around until you have seen the new one work.

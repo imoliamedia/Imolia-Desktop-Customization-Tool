@@ -21,10 +21,11 @@ The GitHub CI (`.github/workflows/ci.yml`) runs the same command on **Python 3.9
 |---|---|
 | `test_config.py` | The application name and the name of the widgets folder |
 | `test_package_manager.py` | Parsing of package specs and the `LooseVersion` replacement (including loading without `distutils`) |
-| `test_widget_seeder.py` | Copying the bundled widgets to the user's folder without overwriting |
-| `test_logger.py` | The rotating log |
+| `test_widget_seeder.py` | Adding, updating and restoring the bundled widgets without touching edited files |
+| `test_main.py` | Allowing one running copy, and really destroying a deactivated widget |
+| `test_logger.py` | The rotating log, and keeping secret calendar addresses out of it |
 | `test_draggable_widget.py` | The bundling of `save_config()` calls |
-| `test_google_calendar_widget.py` | Downloading in a background thread, the cache, failure behavior |
+| `test_google_calendar_widget.py` | Downloading in a background thread, the cache, failure behavior, time zones, all-day and multi-day events |
 | `test_llm_chat_widget.py` | Encrypting the key, both `openai` versions, the request in a background thread |
 | `test_gmail_inbox_widget.py` | Parsing and reading mail, the sanitizer, IMAP calls with a fake server, the reader in the widget |
 | `test_system_overview_widget.py` | Parsing of GPU output, CPU temperature selection, formatting |

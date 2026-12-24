@@ -32,10 +32,10 @@ main.py ──► Settings ──► %APPDATA%\Imolia Desktop Customizer\setting
 
 ## Start-up (`main.py`)
 
-1. When running as a PyInstaller build (`sys.frozen`), the file first prepares the environment: the embedded Python and its `Scripts` folder are put on `PATH`, and `QT_QPA_PLATFORM_PLUGIN_PATH` and the Qt DLL folder are set (needed because PyInstaller 6 nests data under `_internal`). In every run, also from source, the QtWebEngine flags `--disable-gpu --disable-gpu-compositing --disable-software-rasterizer` are set (unless already set): Chromium's GPU rendering conflicted with the transparent overlay and could black out the screen and hide the taskbar.
+1. When running as a PyInstaller build (`sys.frozen`), the file first prepares the environment: the embedded Python and its `Scripts` folder are put on `PATH`, and `QT_QPA_PLATFORM_PLUGIN_PATH` and the Qt DLL folder are set (needed because PyInstaller 6 nests data under `_internal`). In every run, also from source, the QtWebEngine flags `--disable-gpu --disable-gpu-compositing --disable-software-rasterizer` are set (unless already set): Chromium's GPU rendering conflicted with the transparent overlay and could black out the screen and hide the taskbar. `QT_QUICK_BACKEND=software` is set for a related reason: by default a `QWebEngineView` switches the whole overlay window to OpenGL, and every repaint of any widget then leaked a little memory in the video driver (about 400 MB per hour).
 2. `QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)` is set at module level, before any `QApplication` exists, because the ESP32 widget loads `QtWebEngineWidgets` only later.
 3. `sys.excepthook` is replaced: an uncaught exception is logged and shown in a message box **once per distinct error**, the program keeps running (Qt keeps its event loop going after an error in a slot).
-4. The logger is set up, then `Settings`, `Overlay` and `SystemTrayIcon` are created. A failure here shows a message box and exits.
+4. The logger is set up. `acquire_instance_lock()` then takes a lock file (`app.lock` in the `%APPDATA%` folder); if another copy is running, a message says so and this one exits. After that `Settings`, `Overlay` and `SystemTrayIcon` are created. A failure here shows a message box and exits.
 
 ## The overlay (`src/core/overlay.py`)
 
@@ -58,7 +58,7 @@ Every widget is a `DraggableWidget` (a frameless `QWidget` with a translucent ba
 - **Scanning** (`WidgetManager.scan_widgets`): every `*.py` directly in the widgets folder is a candidate; subfolders are not scanned. A file counts as a widget when it contains `Widget = <name>` (`is_valid_widget_file`). The name shown in the settings is made from the file name (`LLMChat.py` becomes "Llmchat").
 - **Dependencies** (`parse_dependencies`): read from a `Dependencies:` block in the module docstring (one `package==version` per line). If there is none, `<name>_requirements.txt` or `<name>_dependencies.json` next to the widget are tried. `PyQt5==5.15.6` is always added.
 - **Activating** (`activate_widget`): check the dependencies (installing them first if needed, in a background thread), import the file with `importlib` (the widgets folder and the packages folder are put on `sys.path` for the import), and instantiate its `Widget`. A module is imported once per process, so a changed widget file is picked up after a restart.
-- **Deactivating**: `widget.close()` and forget the instance.
+- **Deactivating**: `widget.close()`, then `deleteLater()`, because a closed widget is still a child of the overlay and its timers keep running.
 
 Because widgets are imported by file name, two widget files with the same name cannot coexist.
 
@@ -67,11 +67,18 @@ Because widgets are imported by file name, two widget files with the same name c
 1. First check whether the package is already importable in the running process (true for everything bundled into the `.exe`, and for packages in a source environment); if so nothing is installed.
 2. Otherwise run `pip install <package> --target %APPDATA%\Imolia Desktop Customizer\packages` with the **embedded Python** (`embedded_python\python.exe`, a portable Python 3.13, see [its README](../embedded_python/README.md)). pip itself is set up on first use (`ensurepip`, or else `get-pip.py` is downloaded). A pip cache lives in `pip_cache` and the installed packages are recorded in `packages_status.json`, both next to the `packages` folder.
 
-Limitations: the embedded Python (3.13) is not the Python the `.exe` runs on (3.12), so packages with compiled extension modules installed this way cannot be imported; they must be bundled into the build instead (`hiddenimports`, see below). Versions are compared with a small `LooseVersion` class in this file (the standard `distutils` was removed in Python 3.12).
+The embedded Python (3.13) is not the Python the `.exe` runs on (3.12), so in a build pip is told to fetch packages for the version of the `.exe` (`--python-version`, `--only-binary=:all:`). The limitation is that a package without a ready-made wheel cannot be installed. A requirement `==x.y` is also met by a newer version with the same major number, so older widgets keep working when the program ships a newer package. Versions are compared with a small `LooseVersion` class in this file (the standard `distutils` was removed in Python 3.12).
 
 ## Seeding the widgets (`widget_seeder.py`)
 
-At every start, `seed_default_widgets()` copies the `.py` file of each bundled widget (from the project's `widgets/` folder, or from the build's data) into the user's widgets folder **if no file with that name exists there**. Existing files are never overwritten, so a user's edits survive; the flip side is that improved bundled widgets do not reach users who already have an older copy until they replace the file (see [Updating](USER_GUIDE.md#9-updating)).
+At every start, `seed_default_widgets()` compares each bundled widget (from the project's `widgets/` folder, or from the build's data) with the user's widgets folder:
+
+- Never installed before: copied.
+- Identical to a version the program installed earlier: replaced by the new version.
+- Edited by the user: left alone.
+- Installed before but gone: the user deleted it, so it stays away, until the button **Standaardwidgets terugzetten** (`restore_missing=True`) is used. An empty widgets folder counts as a fresh installation.
+
+The hash of what was installed is kept in `%APPDATA%\Imolia Desktop Customizer\default_widgets.json`. Versions before 1.2.1 did not keep it; `widgets/known_versions.json` lists the hashes of all widget versions up to 1.2.0 so those are recognised too. That file does not need to be extended for newer versions.
 
 ## Settings (`settings.py`)
 
@@ -79,7 +86,7 @@ At every start, `seed_default_widgets()` copies the `.py` file of each bundled w
 
 ## Logging (`logger.py`)
 
-Handlers are attached to the logger named `DesktopCustomizer`: a rotating file handler (`%APPDATA%\Imolia Desktop Customizer\logs\app.log`, 2 MB, three backups) and a console handler at INFO. Every module and widget logs through a child logger (`DesktopCustomizer.<Name>`) so its messages end up in the same file.
+Handlers are attached to the logger named `DesktopCustomizer`: a rotating file handler (`%APPDATA%\Imolia Desktop Customizer\logs\app.log`, 2 MB, three backups) and a console handler, both at INFO. `RedactingFormatter` removes secret iCal addresses from every line, and logs written by older versions are cleaned at start. Every module and widget logs through a child logger (`DesktopCustomizer.<Name>`) so its messages end up in the same file.
 
 ## The windows (`src/gui/`)
 

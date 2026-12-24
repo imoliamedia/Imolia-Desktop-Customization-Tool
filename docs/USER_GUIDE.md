@@ -46,7 +46,7 @@ python main.py
 3. Tick the widgets you want. A widget whose box is greyed out still needs its dependencies - click **Installeer** next to it (needs an internet connection the first time).
 4. Click **Opslaan** (Save). The widgets appear on your desktop immediately; no restart is needed.
 
-Every time the program starts, the widgets that come with it are copied into your widgets folder, `Documents\Imolia Desktop Customizer Widgets`, **if they are not there yet**. Existing files are never overwritten, so your own changes survive (see [Updating](#9-updating)).
+Every time the program starts, it checks the widgets that come with it in your widgets folder, `Documents\Imolia Desktop Customizer Widgets`: new ones are added and unchanged ones are updated. A widget file you edited yourself is never overwritten, and a widget you deleted stays deleted (see [Updating](#9-updating)).
 
 ## 3. The tray icon
 
@@ -107,7 +107,7 @@ You can run the same widget several times by copying its file under another name
 
 ### Removing a widget
 
-Untick it and save, then delete its `.py` file from the widgets folder. Its settings are kept in `<filename>_config.json` next to it; delete that file too if you want to start fresh.
+Untick it and save, then delete its `.py` file from the widgets folder. Its settings are kept in `<filename>_config.json` next to it; delete that file too if you want to start fresh. To get deleted widgets of the program back, click **Standaardwidgets terugzetten** in the settings window.
 
 ## 7. Where your data is stored
 
@@ -129,7 +129,7 @@ Starting automatically with Windows is not built in (it was removed in version 1
 
 1. Close the program with **Exit** in the tray menu.
 2. Replace the program folder with the new one (your widgets, settings and logs are stored elsewhere and are kept).
-3. **Widgets are not updated automatically.** Because the program never overwrites files in your widgets folder, a new version's improved widgets only appear if you copy them over yours: take the `.py` files from the new download (they are in the folder `_internal\widgets\<widget name>\`; in the GitHub repository they are in `widgets\<widget name>\`) and replace the ones in `Documents\Imolia Desktop Customizer Widgets`. Your widget settings are kept, because they are stored in separate `_config.json` files. A widget file you delete is copied back from the new version at the next start.
+3. Start the program. The widgets that come with it are updated automatically and keep their settings. **A widget file you edited yourself is left alone**: to get the new version of it, move your file out of the widgets folder and click **Standaardwidgets terugzetten** in the settings window. When you update from 1.2.0 or older, bundled widgets you had deleted come back once; delete them again and they stay away.
 
 ## 10. Privacy and security
 

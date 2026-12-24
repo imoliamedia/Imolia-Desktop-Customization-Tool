@@ -5,6 +5,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- Bundled widgets are updated automatically when a new version of the program
+  starts. Files you edited yourself are never overwritten.
+- A button **Standaardwidgets terugzetten** in the settings window that brings
+  back bundled widgets you deleted.
+
+### Changed
+- Updated `requests`, `urllib3` and `certifi`; the old versions had known
+  vulnerabilities. A widget that asks for an exact version also accepts a newer
+  one with the same major number.
+- The program can only run once at a time.
+- Routine messages no longer fill the log.
+
+### Fixed
+- Memory use grew by about 400 MB per hour while the ESP32 Web Dashboard widget
+  was active, because every repaint of the overlay went through the video driver.
+- Google Calendar: events are shown in local time instead of UTC, today's
+  all-day events are listed, a day with both all-day and timed events no longer
+  gives an error, events of several days are shown on each day, and the
+  selected day moves along at midnight.
+- A bundled widget you deleted no longer comes back at every start.
+- A widget you switch off really stops; its timers kept running.
+- Installing extra packages in the packaged program: packages are fetched for the
+  right Python version and are recognised once installed.
+
+### Security
+- The secret iCal address of a calendar is no longer written to the log, and is
+  removed from existing log files at the first start.
 
 ## [1.2.0] - 2026-11-21
 ### Added
