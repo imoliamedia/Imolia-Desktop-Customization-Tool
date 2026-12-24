@@ -115,6 +115,8 @@ The build is a PyInstaller one-directory build. `datas` adds `resources`, `src`,
 
 `runtime_hook.py` runs inside the build at start-up and sets `IMOLIA_WIDGETS_PATH` and appends the widgets folder to `sys.path`; nothing in the program reads that variable.
 
+The installer (`installer/Imolia Desktop Customizer.iss`, Inno Setup) packs that same folder. It installs per user, in `%LOCALAPPDATA%\Programs`, and asks the user to quit the program when it is running. On an update it first removes the old `_internal` folder; uninstalling leaves the user's widgets and settings alone.
+
 ## Rules that keep the desktop responsive
 
 - All widgets and the overlay share one UI thread: never block it. Do network and slow work in a thread and return results with a signal (see the [Widget Development Guide](WIDGET_DEVELOPMENT.md#doing-slow-work-without-freezing-the-desktop)).

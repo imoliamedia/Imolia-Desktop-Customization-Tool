@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   switch that works at once, and pages for general settings and information
   (including who makes the program, with a link to the website). It follows the light
   or dark mode of Windows.
+- **An installer**, next to the zip: no administrator rights needed, in English and
+  Dutch, with a Start menu entry and the choice to start with Windows.
 - Pomodoro timer: pause and resume, a long break, a sound at the end of a block,
   and a count of the blocks you finished today.
 - To-do list: real tick boxes, dragging tasks into another order, and removing

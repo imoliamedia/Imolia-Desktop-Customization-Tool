@@ -24,13 +24,19 @@ Something not working? See [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 - Windows (developed and tested on Windows 11; Windows 10 should work too).
 - Running the downloaded program (`.exe`) needs nothing else. Running from source needs Python 3.10 or newer (the program is tested on 3.10 and 3.12).
 
-**Option A - download a release:**
+**Option A - the installer (recommended):**
 
-1. Go to the [Releases page](https://github.com/imoliamedia/Imolia-Desktop-Customization-Tool/releases) and download the `.zip` of the release you want. Compare its version with the [CHANGELOG](../CHANGELOG.md): newer features are only in releases made after them. If the newest release is older than what you need, use option B, or build the program yourself (see the [README](../README.md#building-the-windows-executable)).
+1. Go to the [Releases page](https://github.com/imoliamedia/Imolia-Desktop-Customization-Tool/releases/latest) and download `Imolia.Desktop.Customizer.Setup.<version>.exe`.
+2. Run it. Windows may warn about an unknown publisher, because the program has no paid digital signature. Choose **More info > Run anyway** if you downloaded it from the page above.
+3. Choose whether the program should start with Windows, and finish. No administrator rights are needed: the program is installed for you only.
+
+**Option B - the zip, without installing:**
+
+1. Download the `.zip` from the same page.
 2. Unzip it and keep all files together in one folder.
 3. Run `Imolia Desktop Customizer.exe`.
 
-**Option B - run from source:**
+**Option C - run from source:**
 
 ```
 git clone https://github.com/imoliamedia/Imolia-Desktop-Customization-Tool.git
@@ -127,13 +133,15 @@ The program does not store anything in the folder it is installed in. Paste `%AP
 
 ## 8. Starting with Windows
 
-Starting automatically with Windows is not built in (it was removed in version 1.0.0). To do it yourself: press `Win + R`, type `shell:startup`, press Enter, and put a shortcut to `Imolia Desktop Customizer.exe` in the folder that opens.
+The installer can make the program start with Windows. If you use the zip, do it yourself: press `Win + R`, type `shell:startup`, press Enter, and put a shortcut to `Imolia Desktop Customizer.exe` in the folder that opens.
 
 ## 9. Updating
 
 1. Close the program with **Exit** in the tray menu.
-2. Replace the program folder with the new one (your widgets, settings and logs are stored elsewhere and are kept).
+2. Run the new installer, or replace the program folder with the one from the new zip (your widgets, settings and logs are stored elsewhere and are kept).
 3. Start the program. The widgets that come with it are updated automatically and keep their settings. **A widget file you edited yourself is left alone**: to get the new version of it, move your file out of the widgets folder and use **Settings > General > Bundled widgets > Restore**. 
+
+**From the zip to the installer:** delete the old program folder and your old shortcuts to it, such as the one that starts the program with Windows. Otherwise two copies try to start.
 
 **From 1.x to 2.0:** the widgets *System Monitor* and *LLM Chat* no longer come with the program. If you have them, they stay in your widgets folder and keep working (LLM Chat needs the package `openai`, which you can install with the **Install** button). Delete their files if you do not use them. Widgets you wrote yourself for PyQt5 keep working too.
 
@@ -165,6 +173,8 @@ The program itself does not collect or send any data. Its only internet use is i
 **A widget disappeared / is off-screen.** Positions are pulled back into view at start. If it still does not show, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 **How do I reset a widget?** Close the program, delete that widget's `<filename>_config.json` in the widgets folder, and start again.
+
+**How do I remove the program?** Quit it, then uninstall it under Windows **Settings > Apps** (or delete the folder if you used the zip). Your widgets, notes and settings are kept. To remove those as well, delete `Documents\Imolia Desktop Customizer Widgets` and `%APPDATA%\Imolia Desktop Customizer`.
 
 **How do I make my own widget?** See the [Widget Development Guide](WIDGET_DEVELOPMENT.md).
 

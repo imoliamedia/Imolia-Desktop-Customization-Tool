@@ -28,7 +28,12 @@ A powerful, open-source desktop customization tool for Windows, developed by Imo
 
 ## Installation
 
-**Download a release** from the [Releases page](https://github.com/imoliamedia/Imolia-Desktop-Customization-Tool/releases), unzip it, keep the files together and run `Imolia Desktop Customizer.exe`. Check the release's version against the [CHANGELOG](CHANGELOG.md) to see which features it has.
+**Download the newest version** from the [Releases page](https://github.com/imoliamedia/Imolia-Desktop-Customization-Tool/releases/latest):
+
+- **Installer (recommended):** `Imolia.Desktop.Customizer.Setup.<version>.exe`. It needs no administrator rights, adds the program to the Start menu and can start it with Windows.
+- **Without installing:** the `.zip`. Unzip it, keep the files together and run `Imolia Desktop Customizer.exe`.
+
+Windows may warn about an unknown publisher, because the program has no paid digital signature. Choose **More info > Run anyway** if you downloaded it from the page above. The [CHANGELOG](CHANGELOG.md) lists what is in each version.
 
 **Or run from source:**
 
@@ -94,7 +99,7 @@ pyinstaller --noconfirm "Imolia Desktop Customizer.spec"
 
 This requires the `embedded_python` folder (a portable Python build, [see its README](embedded_python/README.md)) in the project root - it is bundled as-is via the spec's `datas`, not processed by PyInstaller.
 
-The result is `dist/Imolia Desktop Customizer/`. **Distribute the entire folder**, not just the `.exe` file inside it. [docs/RELEASING.md](docs/RELEASING.md) lists the checks to do before you publish a build.
+The result is `dist/Imolia Desktop Customizer/`. **Distribute the entire folder**, not just the `.exe` file inside it. [docs/RELEASING.md](docs/RELEASING.md) lists the checks to do before you publish a build, and how to make the installer from it (`installer/Imolia Desktop Customizer.iss`).
 
 ## Running the tests
 
