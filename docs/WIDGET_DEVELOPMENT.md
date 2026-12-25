@@ -1,5 +1,7 @@
 # Comprehensive Widget Development Guide for Imolia Desktop Customizer
 
+*[Nederlandse versie](WIDGET_DEVELOPMENT.nl.md)*
+
 ## Table of Contents
 1. [Introduction](#introduction)
 2. [Setting Up Your Development Environment](#setting-up-your-development-environment)
@@ -411,7 +413,8 @@ logger.error("Error message")
 
 ## Troubleshooting Common Issues
 - Widget not appearing: 
-  - Check if it's properly registered in the widget manager.
+  - Check that the file is directly in the widgets folder, ends in `.py` and contains the line `Widget = <ClassName>`, then click **Refresh**.
+  - Do not give the file the name of a Python module, such as `calendar.py` or `random.py`: that module is then loaded instead of your widget, or the other way around.
   - Verify that all dependencies are correctly installed.
   - Check the application logs for any error messages during widget initialization.
 - Styling issues: 

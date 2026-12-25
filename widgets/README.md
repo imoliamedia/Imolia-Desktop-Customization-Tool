@@ -76,7 +76,7 @@ A widget's own settings are saved next to it as `<filename>_config.json`, so a c
 
 ## Creating your own widget
 
-See the [Widget Development Guide](../docs/WIDGET_DEVELOPMENT.md).
+See the [Widget Development Guide](../docs/WIDGET_DEVELOPMENT.md). In Dutch: [Zelf een widget maken](../docs/WIDGET_DEVELOPMENT.nl.md), with an [example file](../docs/examples/voorbeeld_widget.py) to start from.
 
 ## Contributing widgets to the project
 

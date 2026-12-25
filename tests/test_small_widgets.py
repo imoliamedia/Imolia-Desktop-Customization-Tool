@@ -12,7 +12,9 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 from PyQt6.QtCore import QEvent, Qt
 from PyQt6.QtGui import QImage, QKeyEvent
-from PyQt6.QtWidgets import QApplication, QWidget
+from PyQt6.QtWidgets import QApplication, QLabel, QWidget
+
+from src.utils import widget_loader
 
 _app = QApplication.instance() or QApplication([])
 WIDGETS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'widgets')
@@ -266,6 +268,43 @@ class TestSharedLook(unittest.TestCase):
         widget = case.open()
         self.assertEqual(widget.text_color(), '#ffffff')
         self.assertEqual((widget.config['bg_color'], widget.notes_edit.toPlainText()), ('#FFFFA5', 'x'))
+
+
+class TestExampleWidget(WidgetCase):
+    """Het voorbeeldbestand bij de Nederlandse handleiding."""
+    path = '../docs/examples/voorbeeld_widget.py'
+
+    def test_the_program_recognises_it(self):
+        path = os.path.join(self.folder, 'voorbeeld_widget.py')
+        self.assertTrue(widget_loader.is_valid_widget_file(path))
+        self.assertEqual(widget_loader.parse_dependencies(path), ['PyQt6>=6.5'])
+        self.assertEqual(widget_loader.parse_metadata(path)['WIDGET_NAME'], 'Mijn widget')
+
+    def test_counter_and_settings_are_kept(self):
+        self.widget.add_one()
+        dialog = self.module.MijnWidgetSettings(self.widget)
+        self.addCleanup(dialog.deleteLater)
+        dialog.name_input.setText('Alex')
+        dialog.save_settings()
+        self.widget.flush_config()
+        self.assertEqual(self.read('voorbeeld_widget_config.json')['count'], 1)
+        again = self.open()
+        self.assertEqual((again.title.text(), again.counter.text()), ('Hallo, Alex!', 'Teller: 1'))
+
+    def test_a_damaged_config_file_does_no_harm(self):
+        with open(os.path.join(self.folder, 'voorbeeld_widget_config.json'), 'w') as f:
+            f.write('{')
+        self.assertEqual(self.open().config['count'], 0)
+
+    def test_first_widget_of_the_guide_works(self):
+        guide = os.path.join(os.path.dirname(WIDGETS), 'docs', 'WIDGET_DEVELOPMENT.nl.md')
+        with open(guide, encoding='utf-8') as f:
+            code = f.read().split('```python\n')[1].split('```')[0]
+        names = {}
+        exec(compile(code, 'mijn_widget.py', 'exec'), names)
+        widget = names['Widget']()
+        self.addCleanup(widget.deleteLater)
+        self.assertEqual(widget.findChild(QLabel).text(), 'Hallo!')
 
 
 if __name__ == '__main__':

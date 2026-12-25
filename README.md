@@ -80,7 +80,7 @@ More about the widgets folder, adding your own and contributing one: [widgets/RE
 |---|---|
 | [User Guide](docs/USER_GUIDE.md) | Installing, using and managing the program |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | When something does not work; where the log is |
-| [Widget Development Guide](docs/WIDGET_DEVELOPMENT.md) | Writing your own widget |
+| [Widget Development Guide](docs/WIDGET_DEVELOPMENT.md) ([Nederlands](docs/WIDGET_DEVELOPMENT.nl.md)) | Writing your own widget |
 | [Architecture](docs/ARCHITECTURE.md) | How the program is put together |
 | [Releasing](docs/RELEASING.md) | Building, checking and publishing a release |
 | [Testing](tests/README.md) | Running and writing tests |
